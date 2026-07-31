@@ -112,10 +112,6 @@ final class DriveMonitor: NSObject, ObservableObject {
         )
     }
 
-    func terminateAllEligible() {
-        terminate(eligibleBlockers, mode: .normal, scope: nil)
-    }
-
     func forceTerminate(
         _ process: BlockingProcess,
         on volume: MountedVolume

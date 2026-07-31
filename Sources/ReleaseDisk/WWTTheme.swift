@@ -93,8 +93,10 @@ struct WWTButtonStyle: ButtonStyle {
         switch kind {
         case .primary, .danger:
             return WWTTheme.textPrimary
-        case .glass, .outline:
+        case .glass:
             return WWTTheme.textSecondary
+        case .outline:
+            return WWTTheme.textPrimary
         }
     }
 
@@ -108,8 +110,8 @@ struct WWTButtonStyle: ButtonStyle {
                 : WWTTheme.accentPrimary
         case .danger:
             return configuration.isPressed
-                ? WWTTheme.danger.opacity(0.78)
-                : WWTTheme.danger
+                ? WWTTheme.accentPrimaryHover
+                : WWTTheme.accentPrimary
         case .glass:
             return configuration.isPressed
                 ? WWTTheme.active
@@ -177,7 +179,7 @@ struct WWTIconButtonStyle: ButtonStyle {
         case .neutral:
             return WWTTheme.textSecondary
         case .destructive:
-            return WWTTheme.danger
+            return WWTTheme.textPrimary
         }
     }
 
@@ -190,9 +192,9 @@ struct WWTIconButtonStyle: ButtonStyle {
                 ? WWTTheme.active
                 : Color.white.opacity(0.06)
         case .destructive:
-            return WWTTheme.danger.opacity(
-                configuration.isPressed ? 0.24 : 0.12
-            )
+            return configuration.isPressed
+                ? WWTTheme.accentPrimaryHover
+                : WWTTheme.accentPrimary
         }
     }
 
@@ -201,7 +203,7 @@ struct WWTIconButtonStyle: ButtonStyle {
         case .neutral:
             return WWTTheme.borderDefault
         case .destructive:
-            return WWTTheme.danger.opacity(0.34)
+            return Color.clear
         }
     }
 }

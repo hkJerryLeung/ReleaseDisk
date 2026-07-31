@@ -73,6 +73,25 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(AppLinks.buyMeCoffee.path, "/hkwwt")
     }
 
+    func testAppUpdaterVersionComparison() {
+        XCTAssertTrue(
+            AppUpdater.isVersion("0.3.1", newerThan: "0.3.0")
+        )
+        XCTAssertTrue(
+            AppUpdater.isVersion("v0.4.0", newerThan: "0.3.9")
+        )
+        XCTAssertFalse(
+            AppUpdater.isVersion("0.3.0", newerThan: "0.3.0")
+        )
+        XCTAssertFalse(
+            AppUpdater.isVersion("0.2.9", newerThan: "0.3.0")
+        )
+        XCTAssertEqual(
+            AppUpdater.normalizedVersion("v0.3.0"),
+            "0.3.0"
+        )
+    }
+
     func testForceQuitWarningsAndEnglishQuitCopyAreExplicit() {
         let root = appBundleResources
         let english = Localizer(

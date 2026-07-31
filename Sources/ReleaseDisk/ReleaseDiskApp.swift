@@ -4,24 +4,30 @@ import SwiftUI
 struct ReleaseDiskApp: App {
     @StateObject private var monitor = DriveMonitor()
     @StateObject private var settings = AppSettings()
+    @StateObject private var updater = AppUpdater()
 
     var body: some Scene {
         MenuBarExtra {
             ReleaseDiskView(
                 monitor: monitor,
-                settings: settings
+                settings: settings,
+                updater: updater
             )
         } label: {
             Image(systemName: monitor.menuBarSystemImage)
                 .accessibilityLabel(menuAccessibilityLabel)
         }
         .menuBarExtraStyle(.window)
+        .windowResizability(.contentSize)
 
         Window(
             Text(settings.localizer.string(.settingsTitle)),
             id: "settings"
         ) {
-            SettingsView(settings: settings)
+            SettingsView(
+                settings: settings,
+                updater: updater
+            )
         }
         .windowResizability(.contentSize)
     }

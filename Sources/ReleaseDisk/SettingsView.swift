@@ -3,23 +3,18 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @ObservedObject var updater: AppUpdater
     private let applicationIcon: NSImage
-    private let appVersion: String
 
     init(
         settings: AppSettings,
-        applicationIcon: NSImage? = nil,
-        appVersion: String? = nil
+        updater: AppUpdater,
+        applicationIcon: NSImage? = nil
     ) {
         self.settings = settings
+        self.updater = updater
         self.applicationIcon =
             applicationIcon ?? NSApp.applicationIconImage
-        self.appVersion =
-            appVersion
-            ?? Bundle.main.object(
-                forInfoDictionaryKey: "CFBundleShortVersionString"
-            ) as? String
-            ?? "0.3.0"
     }
 
     private var localizer: Localizer {
@@ -34,14 +29,16 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 languageSection
                 websiteSection
-                safetySection
-                aboutSection
+                updateSection
             }
             .padding(20)
         }
         .frame(width: 460)
         .background(WWTTheme.background)
         .preferredColorScheme(.dark)
+        .onAppear {
+            updater.checkForUpdates()
+        }
     }
 
     private var header: some View {
@@ -115,39 +112,95 @@ struct SettingsView: View {
         }
     }
 
-    private var safetySection: some View {
+    private var updateSection: some View {
         settingsCard {
-            sectionHeading(
-                localizer.string(.safetyTitle),
-                detail: localizer.string(.safetyDescription)
-            )
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    sectionHeading(
+                        localizer.string(.updateTitle),
+                        detail: localizer.string(.updateDescription)
+                    )
+
+                    Spacer(minLength: 8)
+
+                    Text(
+                        localizer.format(
+                            .versionLabel,
+                            updater.currentVersion
+                        )
+                    )
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(WWTTheme.textMuted)
+                }
+
+                Text(updateStatusText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(
+                        updater.isUpdateAvailable
+                            ? WWTTheme.accentSecondary
+                            : WWTTheme.textSecondary
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    updater.primaryAction()
+                } label: {
+                    HStack(spacing: 7) {
+                        if updater.isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(WWTTheme.textPrimary)
+                        }
+                        Text(updateActionTitle)
+                    }
+                }
+                .buttonStyle(
+                    WWTButtonStyle(
+                        kind: updater.isUpdateAvailable
+                            ? .danger
+                            : .outline,
+                        compact: true
+                    )
+                )
+                .disabled(updater.isBusy)
+            }
         }
     }
 
-    private var aboutSection: some View {
-        settingsCard {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(localizer.string(.aboutTitle))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(WWTTheme.textPrimary)
-                    Text(localizer.string(.aboutDescription))
-                        .font(.system(size: 12))
-                        .foregroundStyle(WWTTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private var updateStatusText: String {
+        switch updater.status {
+        case .idle:
+            return localizer.format(
+                .versionLabel,
+                updater.currentVersion
+            )
+        case .checking:
+            return localizer.string(.updateChecking)
+        case .upToDate:
+            return localizer.string(.updateUpToDate)
+        case .updateAvailable(let version, _, _):
+            return localizer.format(.updateAvailableStatus, version)
+        case .downloading:
+            return localizer.string(.updateDownloading)
+        case .installing:
+            return localizer.string(.updateInstalling)
+        case .failed(let message):
+            return localizer.format(.updateFailed, message)
+        }
+    }
 
-                Spacer()
-
-                Text(
-                    localizer.format(
-                        .versionLabel,
-                        appVersion
-                    )
-                )
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(WWTTheme.textMuted)
-            }
+    private var updateActionTitle: String {
+        switch updater.status {
+        case .updateAvailable(let version, _, _):
+            return localizer.format(.updateNow, version)
+        case .downloading:
+            return localizer.string(.versionButtonDownloading)
+        case .installing:
+            return localizer.string(.versionButtonInstalling)
+        case .checking:
+            return localizer.string(.versionButtonChecking)
+        default:
+            return localizer.string(.updateCheck)
         }
     }
 
@@ -187,5 +240,4 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
-
 }

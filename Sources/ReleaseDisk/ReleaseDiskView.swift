@@ -4,6 +4,7 @@ import SwiftUI
 struct ReleaseDiskView: View {
     @ObservedObject var monitor: DriveMonitor
     @ObservedObject var settings: AppSettings
+    @ObservedObject var updater: AppUpdater
     @Environment(\.openWindow) private var openWindow
 
     private var localizer: Localizer {
@@ -30,14 +31,29 @@ struct ReleaseDiskView: View {
             }
 
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             sectionDivider
             footer
         }
-        .frame(width: 460)
+        .frame(
+            width: settings.panelWidth,
+            height: settings.panelHeight,
+            alignment: .top
+        )
         .background(WWTTheme.background)
+        .overlay(alignment: .bottomTrailing) {
+            PanelResizeGrip(
+                width: $settings.panelWidth,
+                height: $settings.panelHeight,
+                accessibilityLabel: localizer.string(
+                    .resizeWindowAccessibility
+                )
+            )
+        }
         .preferredColorScheme(.dark)
         .onAppear {
             monitor.refresh()
+            updater.checkForUpdates()
         }
         .onChange(of: settings.language) { _ in
             monitor.clearTransientMessages()
@@ -96,6 +112,16 @@ struct ReleaseDiskView: View {
             .accessibilityLabel(
                 localizer.string(.refreshAccessibility)
             )
+
+            Button {
+                NSApplication.shared.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .buttonStyle(WWTIconButtonStyle())
+            .help(localizer.string(.quitApp))
+            .accessibilityLabel(localizer.string(.quitApp))
         }
         .padding(16)
     }
@@ -144,7 +170,7 @@ struct ReleaseDiskView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(WWTTheme.textSecondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 178)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let snapshot = monitor.snapshot,
                   snapshot.volumes.isEmpty
         {
@@ -166,74 +192,55 @@ struct ReleaseDiskView: View {
                 }
                 .padding(12)
             }
-            .frame(maxHeight: 520)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private var footer: some View {
-        VStack(spacing: 10) {
-            if !monitor.eligibleBlockers.isEmpty {
-                Button {
-                    confirmTerminateAll()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 10))
-                        Text(
-                            localizer.format(
-                                .stopAll,
-                                monitor.eligibleBlockers.count
-                            )
-                        )
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(WWTButtonStyle(kind: .outline))
-                .disabled(!monitor.busyProcessIDs.isEmpty)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                WWTWebsiteButton(localizer: localizer)
+                WWTBuyMeCoffeeButton(localizer: localizer)
+                WWTVersionButton(
+                    updater: updater,
+                    localizer: localizer
+                )
+                Spacer(minLength: 4)
+                lastScanLabel
             }
 
-            ViewThatFits(in: .horizontal) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     WWTWebsiteButton(localizer: localizer)
                     WWTBuyMeCoffeeButton(localizer: localizer)
-                    Spacer(minLength: 4)
-                    quitButton
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        WWTWebsiteButton(localizer: localizer)
-                        WWTBuyMeCoffeeButton(localizer: localizer)
-                    }
-                    HStack {
-                        Spacer()
-                        quitButton
-                    }
-                }
-            }
-
-            if let scannedAt = monitor.snapshot?.scannedAt {
-                Text(
-                    localizer.format(
-                        .lastScan,
-                        localizer.timeString(from: scannedAt)
+                    WWTVersionButton(
+                        updater: updater,
+                        localizer: localizer
                     )
-                )
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(WWTTheme.textMuted)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                HStack {
+                    Spacer(minLength: 0)
+                    lastScanLabel
+                }
             }
         }
         .padding(12)
     }
 
-    private var quitButton: some View {
-        Button(localizer.string(.quitApp)) {
-            NSApplication.shared.terminate(nil)
+    @ViewBuilder
+    private var lastScanLabel: some View {
+        if let scannedAt = monitor.snapshot?.scannedAt {
+            Text(
+                localizer.format(
+                    .lastScan,
+                    localizer.timeString(from: scannedAt)
+                )
+            )
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(WWTTheme.textMuted)
+            .lineLimit(1)
+            .padding(.trailing, 18)
         }
-        .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(WWTTheme.textMuted)
     }
 
     private var sectionDivider: some View {
@@ -286,7 +293,7 @@ struct ReleaseDiskView: View {
                 .foregroundStyle(WWTTheme.textSecondary)
                 .frame(maxWidth: 330)
         }
-        .frame(maxWidth: .infinity, minHeight: 200)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
     }
 
@@ -297,23 +304,6 @@ struct ReleaseDiskView: View {
         }
     }
 
-    private func confirmTerminateAll() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = localizer.format(
-            .stopAllConfirmTitle,
-            monitor.eligibleBlockers.count
-        )
-        alert.informativeText = localizer.string(.stopAllConfirmBody)
-        alert.addButton(
-            withTitle: localizer.string(.stopProcesses)
-        )
-        alert.addButton(withTitle: localizer.string(.cancel))
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            monitor.terminateAllEligible()
-        }
-    }
 }
 
 private struct VolumeCard: View {
@@ -343,7 +333,7 @@ private struct VolumeCard: View {
                         .lineLimit(1)
                     Text(volumeMetadata)
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(WWTTheme.textMuted)
+                        .foregroundStyle(WWTTheme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -358,21 +348,10 @@ private struct VolumeCard: View {
                             design: .monospaced
                         )
                     )
-                    .foregroundStyle(
-                        inspection.blockers.isEmpty
-                            ? WWTTheme.success
-                            : WWTTheme.warning
-                    )
+                    .foregroundStyle(WWTTheme.textPrimary)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(
-                        (
-                            inspection.blockers.isEmpty
-                                ? WWTTheme.success
-                                : WWTTheme.warning
-                        )
-                        .opacity(0.10)
-                    )
+                    .background(WWTTheme.textPrimary.opacity(0.10))
                     .clipShape(Capsule())
                     .accessibilityLabel(
                         localizer.format(
@@ -424,7 +403,7 @@ private struct VolumeCard: View {
                         .foregroundStyle(WWTTheme.success)
                     Text(localizer.string(.noUserBlockers))
                         .font(.system(size: 11))
-                        .foregroundStyle(WWTTheme.textSecondary)
+                        .foregroundStyle(WWTTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 3)
@@ -547,73 +526,74 @@ private struct ProcessRow: View {
     let onForceTerminate: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(
-                systemName: blocker.isWriting
-                    ? "pencil.and.scribble"
-                    : "doc.text.magnifyingglass"
-            )
-            .font(.system(size: 13))
-            .frame(width: 20)
-            .foregroundStyle(
-                blocker.isWriting
-                    ? WWTTheme.warning
-                    : WWTTheme.textMuted
-            )
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(
+                    systemName: blocker.isWriting
+                        ? "pencil.and.scribble"
+                        : "doc.text.magnifyingglass"
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(
+                    blocker.isWriting
+                        ? WWTTheme.warning
+                        : WWTTheme.textMuted
+                )
+                .frame(width: 20, height: 20)
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .center, spacing: 7) {
-                    Text(blocker.command)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(WWTTheme.textPrimary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Text("PID \(blocker.pid)")
-                        .font(
-                            .system(
-                                size: 9,
-                                design: .monospaced
-                            )
+                Text(blocker.command)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WWTTheme.textPrimary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+
+                Text("PID \(blocker.pid)")
+                    .font(
+                        .system(
+                            size: 9,
+                            design: .monospaced
                         )
-                        .foregroundStyle(WWTTheme.textMuted)
+                    )
+                    .foregroundStyle(WWTTheme.textPrimary)
 
-                    Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-                    trailingControls
+                trailingControls
+            }
+
+            Text(pathSummary)
+                .font(.system(size: 10))
+                .foregroundStyle(WWTTheme.textPrimary)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .padding(.leading, 30)
+
+            HStack(spacing: 6) {
+                if blocker.hasWorkingDirectory {
+                    smallBadge(
+                        localizer.string(.workDirectory),
+                        color: WWTTheme.textPrimary
+                    )
                 }
-
-                Text(pathSummary)
-                    .font(.system(size: 10))
-                    .foregroundStyle(WWTTheme.textSecondary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-
-                HStack(spacing: 6) {
-                    if blocker.hasWorkingDirectory {
-                        smallBadge(
-                            localizer.string(.workDirectory),
-                            color: WWTTheme.textSecondary
-                        )
-                    }
-                    if blocker.isWriting {
-                        smallBadge(
-                            localizer.string(.maybeWriting),
-                            color: WWTTheme.warning
-                        )
-                    }
-                    if blocker.files.count > 1 {
-                        smallBadge(
-                            localizer.format(
-                                .handleCount,
-                                blocker.files.count
-                            ),
-                            color: WWTTheme.textMuted
-                        )
-                    }
+                if blocker.isWriting {
+                    smallBadge(
+                        localizer.string(.maybeWriting),
+                        color: WWTTheme.textPrimary
+                    )
+                }
+                if blocker.files.count > 1 {
+                    smallBadge(
+                        localizer.format(
+                            .handleCount,
+                            blocker.files.count
+                        ),
+                        color: WWTTheme.textPrimary
+                    )
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 30)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -670,10 +650,10 @@ private struct ProcessRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Image(systemName: "lock.shield")
                     .font(.system(size: 13))
-                    .foregroundStyle(WWTTheme.textMuted)
+                    .foregroundStyle(WWTTheme.textPrimary)
                 Text(reason.localized(using: localizer))
                     .font(.system(size: 9))
-                    .foregroundStyle(WWTTheme.textMuted)
+                    .foregroundStyle(WWTTheme.textPrimary)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 88, alignment: .trailing)
             }

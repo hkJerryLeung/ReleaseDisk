@@ -113,3 +113,91 @@ struct WWTBuyMeCoffeeButton: View {
         )
     }
 }
+
+struct WWTVersionButton: View {
+    @ObservedObject var updater: AppUpdater
+    let localizer: Localizer
+
+    var body: some View {
+        Button {
+            updater.primaryAction()
+        } label: {
+            HStack(spacing: 7) {
+                ZStack {
+                    if updater.isBusy {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(WWTTheme.textSecondary)
+                            .scaleEffect(0.85)
+                    } else {
+                        Image(
+                            systemName: updater.isUpdateAvailable
+                                ? "arrow.down.circle.fill"
+                                : "tag.fill"
+                        )
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(
+                            updater.isUpdateAvailable
+                                ? WWTTheme.accentSecondary
+                                : WWTTheme.textMuted
+                        )
+                    }
+                }
+                .frame(width: 12, height: 12)
+
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(WWTButtonStyle(kind: .glass, compact: true))
+        .disabled(updater.isBusy)
+        .help(helpText)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var title: String {
+        switch updater.status {
+        case .updateAvailable(let version, _, _):
+            return localizer.format(.versionButtonUpdate, version)
+        case .checking:
+            return localizer.string(.versionButtonChecking)
+        case .downloading:
+            return localizer.string(.versionButtonDownloading)
+        case .installing:
+            return localizer.string(.versionButtonInstalling)
+        default:
+            return localizer.format(
+                .versionButton,
+                updater.currentVersion
+            )
+        }
+    }
+
+    private var helpText: String {
+        switch updater.status {
+        case .checking:
+            return localizer.string(.updateChecking)
+        case .downloading:
+            return localizer.string(.updateDownloading)
+        case .installing:
+            return localizer.string(.updateInstalling)
+        case .updateAvailable(let version, _, _):
+            return localizer.format(
+                .versionUpdateAccessibility,
+                version
+            )
+        default:
+            return localizer.format(
+                .versionAccessibility,
+                updater.currentVersion
+            )
+        }
+    }
+
+    private var accessibilityText: String {
+        helpText
+    }
+}
