@@ -2,6 +2,8 @@
 
 **v0.3.0 — PRIVATE BUILD**
 
+![ReleaseDisk v0.3.0 private-build thumbnail](docs/assets/release-disk-thumbnail.png)
+
 ReleaseDisk is a native macOS menu-bar utility that shows which user-level processes are keeping an external drive busy. It helps you inspect the blocker, request a normal stop, and then eject the drive safely in Finder.
 
 [Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
