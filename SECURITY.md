@@ -2,7 +2,7 @@
 
 ReleaseDisk inspects local process metadata and can signal processes owned by the current user. Please do not publish sensitive volume names, filenames, paths, or process details in a public issue.
 
-For a security vulnerability, email `hkjerryleung@gmail.com` with:
+For a security vulnerability, email `contact@hkwwt.com` with:
 
 - the affected version;
 - a concise description and reproduction steps;
