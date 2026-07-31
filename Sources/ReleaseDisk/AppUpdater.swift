@@ -15,7 +15,6 @@ final class AppUpdater: ObservableObject {
 
     private static let owner = "hkJerryLeung"
     private static let repo = "ReleaseDisk"
-    private static let assetName = "ReleaseDisk.zip"
     private static let lastCheckKey = "releaseDisk.update.lastCheck"
     private static let minimumCheckInterval: TimeInterval = 60 * 60
 
@@ -36,7 +35,7 @@ final class AppUpdater: ObservableObject {
             ?? Bundle.main.object(
                 forInfoDictionaryKey: "CFBundleShortVersionString"
             ) as? String
-            ?? "0.3.0"
+            ?? "0.3.1"
         self.session = session
         self.defaults = defaults
     }
@@ -167,7 +166,9 @@ final class AppUpdater: ObservableObject {
                 withIntermediateDirectories: true
             )
 
-            let zipURL = workDir.appendingPathComponent(Self.assetName)
+            let zipURL = workDir.appendingPathComponent(
+                downloadURL.lastPathComponent
+            )
             let (tempFile, response) = try await session.download(
                 from: downloadURL
             )
@@ -241,11 +242,12 @@ final class AppUpdater: ObservableObject {
             from: data
         )
         let version = Self.normalizedVersion(decoded.tagName)
-        let downloadURL =
-            decoded.assets
-            .first(where: { $0.name == Self.assetName })?
-            .browserDownloadURL
-            ?? Self.latestZipURL
+        guard let downloadURL = Self.preferredDownloadURL(
+            in: decoded.assets,
+            version: version
+        ) else {
+            throw UpdateError.checkFailed(404)
+        }
         let htmlURL =
             decoded.htmlURL
             ?? URL(
@@ -267,11 +269,32 @@ final class AppUpdater: ObservableObject {
         )!
     }
 
-    private static var latestZipURL: URL {
-        URL(
-            string:
-                "https://github.com/\(owner)/\(repo)/releases/latest/download/\(assetName)"
-        )!
+    nonisolated static func releaseZipAssetName(
+        for version: String
+    ) -> String {
+        "ReleaseDisk-v\(normalizedVersion(version)).zip"
+    }
+
+    private nonisolated static func preferredDownloadURL(
+        in assets: [GitHubAssetDTO],
+        version: String
+    ) -> URL? {
+        let preferredName = releaseZipAssetName(for: version)
+        if let exact = assets.first(where: { $0.name == preferredName }) {
+            return exact.browserDownloadURL
+        }
+
+        let versioned = assets.first { asset in
+            let name = asset.name.lowercased()
+            return name.hasPrefix("releasedisk-v") && name.hasSuffix(".zip")
+        }
+        if let versioned {
+            return versioned.browserDownloadURL
+        }
+
+        return assets.first {
+            $0.name.lowercased() == "releasedisk.zip"
+        }?.browserDownloadURL
     }
 
     nonisolated static func normalizedVersion(_ raw: String) -> String {

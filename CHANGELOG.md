@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.1 — 2026-07-31
+
+- Added in-app update checks from GitHub Releases.
+- Shortened the busy update button label to Checking / Downloading / Installing.
+- Made process-list text white and aligned row icons with titles.
+- Removed the header subtitle under ReleaseDisk.
+- Published release archives as `ReleaseDisk-vX.Y.Z.zip`.
+
+### Distribution status
+
+The v0.3.1 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+
 ## v0.3.0 — 2026-07-31
 
 - Added mounted external-drive discovery and automatic rescanning.

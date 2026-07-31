@@ -36,7 +36,7 @@ final class UISnapshotTests: XCTestCase {
                 ReleaseDiskView(
                     monitor: monitor,
                     settings: settings,
-                    updater: AppUpdater(currentVersion: "0.3.0")
+                    updater: AppUpdater(currentVersion: "0.3.1")
                 ),
                 size: NSSize(width: 460, height: 760),
                 to: URL(
@@ -48,7 +48,7 @@ final class UISnapshotTests: XCTestCase {
             try render(
                 SettingsView(
                     settings: settings,
-                    updater: AppUpdater(currentVersion: "0.3.0"),
+                    updater: AppUpdater(currentVersion: "0.3.1"),
                     applicationIcon: snapshotApplicationIcon
                 ),
                 size: NSSize(width: 460, height: 760),

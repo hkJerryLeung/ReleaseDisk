@@ -74,10 +74,6 @@ struct ReleaseDiskView: View {
                 Text("ReleaseDisk")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(WWTTheme.textPrimary)
-
-                Text(localizer.string(.appSubtitle))
-                    .font(.system(size: 11))
-                    .foregroundStyle(WWTTheme.textSecondary)
             }
 
             Spacer(minLength: 12)

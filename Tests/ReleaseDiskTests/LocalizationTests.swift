@@ -90,6 +90,14 @@ final class LocalizationTests: XCTestCase {
             AppUpdater.normalizedVersion("v0.3.0"),
             "0.3.0"
         )
+        XCTAssertEqual(
+            AppUpdater.releaseZipAssetName(for: "0.3.1"),
+            "ReleaseDisk-v0.3.1.zip"
+        )
+        XCTAssertEqual(
+            AppUpdater.releaseZipAssetName(for: "v0.3.1"),
+            "ReleaseDisk-v0.3.1.zip"
+        )
     }
 
     func testForceQuitWarningsAndEnglishQuitCopyAreExplicit() {

@@ -1,14 +1,12 @@
 # ReleaseDisk
 
-**v0.3.0 — PRIVATE BUILD**
-
-![ReleaseDisk v0.3.0 private-build thumbnail](docs/assets/release-disk-thumbnail.png)
+![ReleaseDisk screenshot](docs/assets/release-disk-screenshot.png)
 
 ReleaseDisk is a native macOS menu-bar utility that shows which user-level processes are keeping an external drive busy. It helps you inspect the blocker, request a normal stop, and then eject the drive safely in Finder.
 
-[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
+[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.1.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
 
-> The source code is public under the MIT License. “PRIVATE BUILD” describes the current binary quality: v0.3.0 is an Apple Silicon preview, ad-hoc signed and not Apple-notarized.
+> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.1): ad-hoc signed and not Apple-notarized.
 
 ## Why it exists
 
@@ -25,7 +23,8 @@ External SSDs and HDDs can refuse to eject without telling you which app, termin
 - Protects ReleaseDisk itself, other users’ processes, and protected Apple or macOS processes.
 - Rescans after mount, unmount, and rename events.
 - Supports English, Traditional Chinese (Hong Kong), Simplified Chinese, and Japanese.
-- Runs locally with no telemetry and no background network connection.
+- Checks GitHub Releases for updates from inside the app.
+- Runs locally with no telemetry.
 
 ## Safety first
 
@@ -46,7 +45,7 @@ The release archive requires:
 - macOS 13 or later
 - Apple Silicon
 
-Download [ReleaseDisk.zip](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk.zip), unzip it, and move `ReleaseDisk.app` to `/Applications`.
+Download [ReleaseDisk-v0.3.1.zip](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.1.zip), unzip it, and move `ReleaseDisk.app` to `/Applications`.
 
 Because the preview is not Apple-notarized, macOS may block the first launch. Right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security** after reviewing this repository and the release checksum.
 
@@ -81,7 +80,7 @@ The app bundle is written to `dist/ReleaseDisk.app`.
 
 ## Privacy
 
-ReleaseDisk does not read file contents or send drive and process data anywhere. The website and support buttons open their URLs in your default browser only when clicked.
+ReleaseDisk does not read file contents or send drive and process data anywhere. The website and support buttons open their URLs in your default browser only when clicked. Update checks contact GitHub Releases only when you request them or the app performs a scheduled check.
 
 ## Support
 
