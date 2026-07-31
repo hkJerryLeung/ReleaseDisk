@@ -1,0 +1,37 @@
+#!/bin/zsh
+
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+project_root="$(cd "$script_dir/.." && pwd)"
+
+swift test \
+  --package-path "$project_root" \
+  -Xswiftc -warnings-as-errors
+"$script_dir/build-app.sh" release >/dev/null
+
+app_bundle="$project_root/dist/ReleaseDisk.app"
+plutil -lint "$app_bundle/Contents/Info.plist"
+
+for language in en zh-Hant zh-Hans ja; do
+  strings_file="$app_bundle/Contents/Resources/$language.lproj/Localizable.strings"
+  test -f "$strings_file"
+  plutil -lint "$strings_file"
+done
+
+test -f "$app_bundle/Contents/Resources/WWTLogo.png"
+test -f "$app_bundle/Contents/Resources/ReleaseDisk.icns"
+
+if [[ "$(plutil -extract CFBundleDevelopmentRegion raw "$app_bundle/Contents/Info.plist")" != "en" ]]; then
+  print -u2 "CFBundleDevelopmentRegion must be en."
+  exit 1
+fi
+
+if [[ "$(plutil -extract CFBundleIconFile raw "$app_bundle/Contents/Info.plist")" != "ReleaseDisk.icns" ]]; then
+  print -u2 "CFBundleIconFile is missing or incorrect."
+  exit 1
+fi
+
+codesign --verify --deep --strict --verbose=2 "$app_bundle"
+
+print "ReleaseDisk verification passed"

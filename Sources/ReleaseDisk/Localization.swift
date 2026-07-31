@@ -1,0 +1,337 @@
+import Foundation
+
+enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
+    case english = "en"
+    case traditionalChinese = "zh-Hant"
+    case simplifiedChinese = "zh-Hans"
+    case japanese = "ja"
+
+    static let defaultsKey = "releaseDisk.language"
+
+    var id: String { rawValue }
+
+    var nativeName: String {
+        switch self {
+        case .english:
+            return "English"
+        case .traditionalChinese:
+            return "繁體中文（香港）"
+        case .simplifiedChinese:
+            return "简体中文"
+        case .japanese:
+            return "日本語"
+        }
+    }
+
+    var locale: Locale {
+        switch self {
+        case .english:
+            return Locale(identifier: "en")
+        case .traditionalChinese:
+            return Locale(identifier: "zh-Hant-HK")
+        case .simplifiedChinese:
+            return Locale(identifier: "zh-Hans-CN")
+        case .japanese:
+            return Locale(identifier: "ja-JP")
+        }
+    }
+
+    static func stored(in defaults: UserDefaults) -> AppLanguage {
+        guard let rawValue = defaults.string(forKey: defaultsKey),
+              let language = AppLanguage(rawValue: rawValue)
+        else {
+            return .english
+        }
+        return language
+    }
+}
+
+enum L10nKey: String, CaseIterable, Sendable {
+    case appSectionLabel = "app.section_label"
+    case appSubtitle = "app.subtitle"
+    case refresh = "action.refresh"
+    case refreshAccessibility = "accessibility.refresh"
+    case settings = "action.settings"
+    case settingsAccessibility = "accessibility.settings"
+    case scanning = "state.scanning"
+    case noDrivesTitle = "state.no_drives.title"
+    case noDrivesDetail = "state.no_drives.detail"
+    case stopAll = "action.stop_all"
+    case lastScan = "status.last_scan"
+    case quitApp = "action.quit"
+    case blockersCount = "volume.blockers_count"
+    case noUserBlockers = "volume.no_user_blockers"
+    case externalDrive = "volume.external_drive"
+    case workDirectory = "process.work_directory"
+    case workDirectoryPath = "process.work_directory_path"
+    case openedFile = "process.opened_file"
+    case maybeWriting = "process.maybe_writing"
+    case handleCount = "process.handle_count"
+    case stop = "action.stop"
+    case stopHelp = "action.stop_help"
+    case forceQuit = "action.force_quit"
+    case forceQuitHelp = "action.force_quit_help"
+    case forceQuitAccessibility = "accessibility.force_quit"
+    case unknownPath = "process.unknown_path"
+    case stopAllConfirmTitle = "alert.stop_all.title"
+    case stopAllConfirmBody = "alert.stop_all.body"
+    case stopProcesses = "alert.stop_all.confirm"
+    case forceQuitConfirmTitle = "alert.force_quit.title"
+    case forceQuitConfirmBody = "alert.force_quit.body"
+    case forceQuitConfirmAction = "alert.force_quit.confirm"
+    case forceQuitAll = "action.force_quit_all"
+    case forceQuitAllHelp = "action.force_quit_all_help"
+    case forceQuitAllAccessibility = "accessibility.force_quit_all"
+    case forceQuitAllConfirmTitle = "alert.force_quit_all.title"
+    case forceQuitAllConfirmBody = "alert.force_quit_all.body"
+    case forceQuitAllConfirmAction = "alert.force_quit_all.confirm"
+    case cancel = "action.cancel"
+    case menuScanning = "menu.scanning"
+    case menuUnknown = "menu.unknown"
+    case menuNoBlockers = "menu.no_blockers"
+    case menuBlockerCount = "menu.blocker_count"
+    case settingsTitle = "settings.title"
+    case languageTitle = "settings.language.title"
+    case languageDescription = "settings.language.description"
+    case languageDefaultNote = "settings.language.default_note"
+    case websiteTitle = "settings.website.title"
+    case websiteDescription = "settings.website.description"
+    case visitWebsite = "action.visit_website"
+    case websiteAccessibility = "accessibility.website"
+    case supportTitle = "settings.support.title"
+    case supportDescription = "settings.support.description"
+    case buyMeCoffee = "action.buy_me_a_coffee"
+    case buyMeCoffeeAccessibility = "accessibility.buy_me_a_coffee"
+    case safetyTitle = "settings.safety.title"
+    case safetyDescription = "settings.safety.description"
+    case aboutTitle = "settings.about.title"
+    case aboutDescription = "settings.about.description"
+    case versionLabel = "settings.version"
+    case statusNoEligible = "status.no_eligible"
+    case statusRevalidating = "status.revalidating"
+    case statusTerminationSuccess = "status.termination_success"
+    case statusTerminationPartial = "status.termination_partial"
+    case protectionCoreProcess = "protection.core_process"
+    case protectionSelfProcess = "protection.self_process"
+    case protectionUnknownIdentity = "protection.unknown_identity"
+    case protectionOtherUser = "protection.other_user"
+    case protectionSystemProcess = "protection.system_process"
+    case protectionAppleProcess = "protection.apple_process"
+    case protectionProtectedProcess = "protection.protected_process"
+    case terminationNoLongerBlocking = "termination.no_longer_blocking"
+    case terminationIdentityChanged = "termination.identity_changed"
+    case terminationPreflightFailed = "termination.preflight_failed"
+    case terminationSignalSent = "termination.signal_sent"
+    case terminationForceSignalSent = "termination.force_signal_sent"
+    case terminationAlreadyStopped = "termination.already_stopped"
+    case errorLaunchFailed = "error.launch_failed"
+    case errorTimeout = "error.timeout"
+    case errorNoDetails = "error.no_details"
+    case errorExecutionFailed = "error.execution_failed"
+    case errorReadFailed = "error.read_failed"
+    case errorOutputTooLarge = "error.output_too_large"
+    case errorIncompleteScan = "error.incomplete_scan"
+}
+
+struct Localizer {
+    let language: AppLanguage
+
+    private let primaryBundle: Bundle?
+    private let fallbackBundle: Bundle?
+
+    init(
+        language: AppLanguage,
+        resourceRoot: URL? = Bundle.main.resourceURL
+    ) {
+        self.language = language
+        primaryBundle = Self.bundle(
+            language: language,
+            resourceRoot: resourceRoot
+        )
+        fallbackBundle = Self.bundle(
+            language: .english,
+            resourceRoot: resourceRoot
+        )
+    }
+
+    func string(_ key: L10nKey) -> String {
+        if let value = localizedValue(for: key, in: primaryBundle) {
+            return value
+        }
+        if let value = localizedValue(for: key, in: fallbackBundle) {
+            return value
+        }
+        return key.rawValue
+    }
+
+    func format(_ key: L10nKey, _ arguments: CVarArg...) -> String {
+        String(
+            format: string(key),
+            locale: language.locale,
+            arguments: arguments
+        )
+    }
+
+    func timeString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = language.locale
+        formatter.dateStyle = .none
+        formatter.timeStyle = .medium
+        return formatter.string(from: date)
+    }
+
+    private func localizedValue(
+        for key: L10nKey,
+        in bundle: Bundle?
+    ) -> String? {
+        guard let bundle else {
+            return nil
+        }
+
+        let value = bundle.localizedString(
+            forKey: key.rawValue,
+            value: nil,
+            table: nil
+        )
+        return value == key.rawValue ? nil : value
+    }
+
+    private static func bundle(
+        language: AppLanguage,
+        resourceRoot: URL?
+    ) -> Bundle? {
+        guard let resourceRoot else {
+            return nil
+        }
+
+        let path = resourceRoot
+            .appendingPathComponent(
+                "\(language.rawValue).lproj",
+                isDirectory: true
+            )
+            .path
+        return Bundle(path: path)
+    }
+}
+
+extension ProtectionReason {
+    var localizationKey: L10nKey {
+        switch self {
+        case .coreProcess:
+            return .protectionCoreProcess
+        case .selfProcess:
+            return .protectionSelfProcess
+        case .unknownIdentity:
+            return .protectionUnknownIdentity
+        case .otherUser:
+            return .protectionOtherUser
+        case .systemProcess:
+            return .protectionSystemProcess
+        case .appleProcess:
+            return .protectionAppleProcess
+        case .protectedProcess:
+            return .protectionProtectedProcess
+        }
+    }
+
+    func localized(using localizer: Localizer) -> String {
+        localizer.string(localizationKey)
+    }
+}
+
+extension TerminationMessage {
+    func localized(using localizer: Localizer) -> String {
+        switch self {
+        case .noLongerBlocking:
+            return localizer.string(.terminationNoLongerBlocking)
+        case .identityChanged:
+            return localizer.string(.terminationIdentityChanged)
+        case .protected(let reason):
+            return reason.localized(using: localizer)
+        case .preflightFailed:
+            return localizer.string(.terminationPreflightFailed)
+        case .signalSent(let mode):
+            switch mode {
+            case .normal:
+                return localizer.string(.terminationSignalSent)
+            case .force:
+                return localizer.string(.terminationForceSignalSent)
+            }
+        case .alreadyStopped:
+            return localizer.string(.terminationAlreadyStopped)
+        case .systemError(let message):
+            return message
+        }
+    }
+}
+
+extension CommandRunnerError {
+    func localized(using localizer: Localizer) -> String {
+        switch self {
+        case .launchFailed(let message):
+            return localizer.format(.errorLaunchFailed, message)
+        case .timedOut(let executable):
+            return localizer.format(.errorTimeout, executable)
+        case .failed(let executable, let exitCode, let detail):
+            let detailText: String
+            switch detail {
+            case .noDetails:
+                detailText = localizer.string(.errorNoDetails)
+            case .message(let message):
+                detailText = message
+            case .readFailed:
+                detailText = localizer.string(.errorReadFailed)
+            case .outputTooLarge:
+                detailText = localizer.string(.errorOutputTooLarge)
+            case .incompleteScan:
+                detailText = localizer.string(.errorIncompleteScan)
+            }
+            return localizer.format(
+                .errorExecutionFailed,
+                executable,
+                exitCode,
+                detailText
+            )
+        }
+    }
+}
+
+extension MonitorStatus {
+    func localized(using localizer: Localizer) -> String {
+        switch self {
+        case .noEligible:
+            return localizer.string(.statusNoEligible)
+        case .revalidating:
+            return localizer.string(.statusRevalidating)
+        case .terminationResults(let succeeded, let failures):
+            guard !failures.isEmpty else {
+                return localizer.format(
+                    .statusTerminationSuccess,
+                    succeeded
+                )
+            }
+
+            let failureNames = failures
+                .map {
+                    "\($0.command): \($0.message.localized(using: localizer))"
+                }
+                .joined(separator: "; ")
+            return localizer.format(
+                .statusTerminationPartial,
+                succeeded,
+                failureNames
+            )
+        }
+    }
+}
+
+extension MonitorError {
+    func localized(using localizer: Localizer) -> String {
+        switch self {
+        case .command(let error):
+            return error.localized(using: localizer)
+        case .generic(let message):
+            return message
+        }
+    }
+}
