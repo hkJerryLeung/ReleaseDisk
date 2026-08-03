@@ -35,7 +35,7 @@ final class AppUpdater: ObservableObject {
             ?? Bundle.main.object(
                 forInfoDictionaryKey: "CFBundleShortVersionString"
             ) as? String
-            ?? "0.3.1"
+            ?? "0.3.2"
         self.session = session
         self.defaults = defaults
     }

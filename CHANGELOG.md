@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.2 — 2026-08-03
+
+- Added a Finder-only Safe Release action for verified read-only drive handles. It revalidates the exact process identity, sends `SIGTERM` only, and never participates in bulk or force-quit actions.
+
+### Distribution status
+
+The v0.3.2 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+
 ## v0.3.1 — 2026-07-31
 
 - Added in-app update checks from GitHub Releases.

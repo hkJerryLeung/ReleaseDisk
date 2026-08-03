@@ -123,6 +123,17 @@ final class DriveMonitor: NSObject, ObservableObject {
         )
     }
 
+    func safeRelease(
+        _ process: BlockingProcess,
+        on volume: MountedVolume
+    ) {
+        terminate(
+            [process],
+            mode: .safeRelease,
+            scope: TerminationScope(volume: volume)
+        )
+    }
+
     func forceTerminateAll(in inspection: VolumeInspection) {
         let targets = inspection.blockers.filter {
             policy.eligibility(of: $0) == .allowed

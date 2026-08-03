@@ -21,6 +21,12 @@
 "process.handle_count" = "開いている項目 %ld件";
 "action.stop" = "停止";
 "action.stop_help" = "%@ に通常の終了要求（SIGTERM）を送信";
+"action.safe_release" = "安全に解放";
+"action.safe_release_help" = "%@を安全に再起動して、ドライブの読み取り専用ハンドルを解放";
+"accessibility.safe_release" = "%@を安全に再起動";
+"alert.safe_release.title" = "%@を安全に再起動しますか？";
+"alert.safe_release.body" = "ReleaseDisk は Finder の正確なプロセス情報を再確認し、ドライブの全ハンドルが読み取り専用であることを確認してから SIGTERM を送信します。macOS が Finder を自動的に再起動します。SIGKILL は使用しません。";
+"alert.safe_release.confirm" = "Finder を再起動";
 "action.force_quit" = "強制終了";
 "action.force_quit_help" = "%@を直ちに強制終了（SIGKILL）";
 "accessibility.force_quit" = "%@を強制終了";
@@ -88,6 +94,7 @@
 "termination.preflight_failed" = "停止前にプロセスを確認できなかったため、操作を中止しました";
 "termination.signal_sent" = "通常の終了要求を送信しました";
 "termination.force_signal_sent" = "強制終了シグナルを送信しました";
+"termination.safe_release_sent" = "安全な解放要求を送信しました";
 "termination.already_stopped" = "プロセスはすでに終了しています";
 "error.launch_failed" = "必要なシステムツールを起動できませんでした：%@";
 "error.timeout" = "%@ のスキャンがタイムアウトしたため、中止しました。";

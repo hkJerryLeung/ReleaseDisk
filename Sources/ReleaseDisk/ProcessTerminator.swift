@@ -87,7 +87,24 @@ struct ProcessTerminator: Sendable {
                 )
 
             case .allowed:
-                break
+                guard mode != .safeRelease else {
+                    return TerminationOutcome(
+                        pid: current.pid,
+                        command: current.command,
+                        succeeded: false,
+                        message: .protected(.protectedProcess)
+                    )
+                }
+
+            case .safeRelease:
+                guard mode == .safeRelease else {
+                    return TerminationOutcome(
+                        pid: current.pid,
+                        command: current.command,
+                        succeeded: false,
+                        message: .protected(.appleProcess)
+                    )
+                }
             }
 
             guard identityProvider(current.pid) == currentIdentity else {

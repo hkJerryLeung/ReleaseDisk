@@ -21,6 +21,12 @@
 "process.handle_count" = "%ld open items";
 "action.stop" = "Stop";
 "action.stop_help" = "Send a normal quit request to %@ (SIGTERM)";
+"action.safe_release" = "Safe Release";
+"action.safe_release_help" = "Safely relaunch %@ to release read-only drive handles";
+"accessibility.safe_release" = "Safely relaunch %@";
+"alert.safe_release.title" = "Safely relaunch %@?";
+"alert.safe_release.body" = "ReleaseDisk will recheck the exact Finder process and confirm every drive handle is read-only, then send SIGTERM. macOS will relaunch Finder automatically. SIGKILL is never used.";
+"alert.safe_release.confirm" = "Relaunch Finder";
 "action.force_quit" = "Force Quit";
 "action.force_quit_help" = "Immediately force quit %@ (SIGKILL)";
 "accessibility.force_quit" = "Force quit %@";
@@ -88,6 +94,7 @@
 "termination.preflight_failed" = "Couldn’t verify the process before stopping it. Action cancelled.";
 "termination.signal_sent" = "Normal quit request sent";
 "termination.force_signal_sent" = "Force quit signal sent";
+"termination.safe_release_sent" = "Safe release request sent";
 "termination.already_stopped" = "The process has already stopped";
 "error.launch_failed" = "Couldn’t start a required system tool: %@";
 "error.timeout" = "The %@ scan timed out and was stopped.";

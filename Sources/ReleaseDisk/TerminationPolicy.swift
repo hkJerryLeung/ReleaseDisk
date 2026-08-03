@@ -13,6 +13,7 @@ enum ProtectionReason: String, Equatable, Sendable {
 
 enum TerminationEligibility: Equatable, Sendable {
     case allowed
+    case safeRelease
     case protected(reason: ProtectionReason)
 }
 
@@ -46,6 +47,9 @@ struct TerminationPolicy: Sendable {
         "/Library/SystemExtensions/"
     ]
 
+    private static let finderExecutablePath =
+        "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+
     init(
         currentUserID: UInt32 = UInt32(getuid()),
         currentProcessID: Int32 = ProcessInfo.processInfo.processIdentifier
@@ -69,6 +73,14 @@ struct TerminationPolicy: Sendable {
 
         if process.userID != currentUserID || identity.userID != currentUserID {
             return .protected(reason: .otherUser)
+        }
+
+        if process.command == "Finder",
+           identity.executablePath == Self.finderExecutablePath,
+           !process.files.isEmpty,
+           process.files.allSatisfy({ $0.accessMode == .read })
+        {
+            return .safeRelease
         }
 
         if identity.isSystemProcess {

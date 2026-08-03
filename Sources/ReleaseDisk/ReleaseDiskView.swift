@@ -421,6 +421,12 @@ private struct VolumeCard: View {
                                 on: inspection.volume
                             )
                         },
+                        onSafeRelease: {
+                            monitor.safeRelease(
+                                blocker,
+                                on: inspection.volume
+                            )
+                        },
                         onForceTerminate: {
                             monitor.forceTerminate(
                                 blocker,
@@ -519,6 +525,7 @@ private struct ProcessRow: View {
     let isBusy: Bool
     let localizer: Localizer
     let onTerminate: () -> Void
+    let onSafeRelease: () -> Void
     let onForceTerminate: () -> Void
 
     var body: some View {
@@ -642,6 +649,40 @@ private struct ProcessRow: View {
                 }
             }
 
+        case .safeRelease:
+            if isBusy {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(WWTTheme.textPrimary)
+                    .frame(width: 82, height: 30)
+            } else {
+                Button {
+                    confirmSafeRelease()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(localizer.string(.safeRelease))
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(
+                    WWTButtonStyle(kind: .outline, compact: true)
+                )
+                .help(
+                    localizer.format(
+                        .safeReleaseHelp,
+                        blocker.command
+                    )
+                )
+                .accessibilityLabel(
+                    localizer.format(
+                        .safeReleaseAccessibility,
+                        blocker.command
+                    )
+                )
+            }
+
         case .protected(let reason):
             VStack(alignment: .trailing, spacing: 4) {
                 Image(systemName: "lock.shield")
@@ -653,6 +694,26 @@ private struct ProcessRow: View {
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 88, alignment: .trailing)
             }
+        }
+    }
+
+    private func confirmSafeRelease() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = localizer.format(
+            .safeReleaseConfirmTitle,
+            blocker.command
+        )
+        alert.informativeText = localizer.string(
+            .safeReleaseConfirmBody
+        )
+        alert.addButton(
+            withTitle: localizer.string(.safeReleaseConfirmAction)
+        )
+        alert.addButton(withTitle: localizer.string(.cancel))
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            onSafeRelease()
         }
     }
 

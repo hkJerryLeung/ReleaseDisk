@@ -70,6 +70,12 @@ enum L10nKey: String, CaseIterable, Sendable {
     case handleCount = "process.handle_count"
     case stop = "action.stop"
     case stopHelp = "action.stop_help"
+    case safeRelease = "action.safe_release"
+    case safeReleaseHelp = "action.safe_release_help"
+    case safeReleaseAccessibility = "accessibility.safe_release"
+    case safeReleaseConfirmTitle = "alert.safe_release.title"
+    case safeReleaseConfirmBody = "alert.safe_release.body"
+    case safeReleaseConfirmAction = "alert.safe_release.confirm"
     case forceQuit = "action.force_quit"
     case forceQuitHelp = "action.force_quit_help"
     case forceQuitAccessibility = "accessibility.force_quit"
@@ -137,6 +143,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case terminationPreflightFailed = "termination.preflight_failed"
     case terminationSignalSent = "termination.signal_sent"
     case terminationForceSignalSent = "termination.force_signal_sent"
+    case terminationSafeReleaseSent = "termination.safe_release_sent"
     case terminationAlreadyStopped = "termination.already_stopped"
     case errorLaunchFailed = "error.launch_failed"
     case errorTimeout = "error.timeout"
@@ -270,6 +277,8 @@ extension TerminationMessage {
                 return localizer.string(.terminationSignalSent)
             case .force:
                 return localizer.string(.terminationForceSignalSent)
+            case .safeRelease:
+                return localizer.string(.terminationSafeReleaseSent)
             }
         case .alreadyStopped:
             return localizer.string(.terminationAlreadyStopped)

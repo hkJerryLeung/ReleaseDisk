@@ -21,6 +21,12 @@
 "process.handle_count" = "%ld 个打开项目";
 "action.stop" = "停止";
 "action.stop_help" = "向 %@ 发送正常终止请求（SIGTERM）";
+"action.safe_release" = "安全释放";
+"action.safe_release_help" = "安全地重新启动 %@，释放磁盘的只读占用";
+"accessibility.safe_release" = "安全地重新启动 %@";
+"alert.safe_release.title" = "安全地重新启动 %@？";
+"alert.safe_release.body" = "ReleaseDisk 会重新核对 Finder 的确切身份，并确认所有磁盘占用均为只读，然后发送 SIGTERM。macOS 会自动重新启动 Finder；绝不会使用 SIGKILL。";
+"alert.safe_release.confirm" = "重新启动 Finder";
 "action.force_quit" = "强制退出";
 "action.force_quit_help" = "立即强制退出 %@（SIGKILL）";
 "accessibility.force_quit" = "强制退出 %@";
@@ -88,6 +94,7 @@
 "termination.preflight_failed" = "停止前无法核对进程身份，操作已取消";
 "termination.signal_sent" = "已发送正常终止请求";
 "termination.force_signal_sent" = "已发送强制退出信号";
+"termination.safe_release_sent" = "已发送安全释放请求";
 "termination.already_stopped" = "进程已经停止";
 "error.launch_failed" = "无法启动所需系统工具：%@";
 "error.timeout" = "“%@”扫描超时，本次扫描已停止。";

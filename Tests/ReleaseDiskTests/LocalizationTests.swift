@@ -100,7 +100,7 @@ final class LocalizationTests: XCTestCase {
         )
     }
 
-    func testForceQuitWarningsAndEnglishQuitCopyAreExplicit() {
+    func testTerminationWarningsAndEnglishQuitCopyAreExplicit() {
         let root = appBundleResources
         let english = Localizer(
             language: .english,
@@ -119,6 +119,14 @@ final class LocalizationTests: XCTestCase {
             )
             XCTAssertTrue(
                 localizer.string(.forceQuitAllConfirmBody)
+                    .contains("SIGKILL")
+            )
+            XCTAssertTrue(
+                localizer.string(.safeReleaseConfirmBody)
+                    .contains("SIGTERM")
+            )
+            XCTAssertTrue(
+                localizer.string(.safeReleaseConfirmBody)
                     .contains("SIGKILL")
             )
         }

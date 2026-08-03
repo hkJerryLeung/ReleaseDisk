@@ -21,6 +21,12 @@
 "process.handle_count" = "%ld 個開啟項目";
 "action.stop" = "停止";
 "action.stop_help" = "向 %@ 傳送正常結束要求（SIGTERM）";
+"action.safe_release" = "安全釋放";
+"action.safe_release_help" = "安全地重新啟動 %@，釋放磁碟的唯讀佔用";
+"accessibility.safe_release" = "安全地重新啟動 %@";
+"alert.safe_release.title" = "安全地重新啟動 %@？";
+"alert.safe_release.body" = "ReleaseDisk 會重新核對 Finder 的確實身份，並確認所有磁碟佔用均為唯讀，然後傳送 SIGTERM。macOS 會自動重新啟動 Finder；絕不會使用 SIGKILL。";
+"alert.safe_release.confirm" = "重新啟動 Finder";
 "action.force_quit" = "強制結束";
 "action.force_quit_help" = "立即強制結束 %@（SIGKILL）";
 "accessibility.force_quit" = "強制結束 %@";
@@ -88,6 +94,7 @@
 "termination.preflight_failed" = "停止前未能核對程序身份，操作已取消";
 "termination.signal_sent" = "已傳送正常結束要求";
 "termination.force_signal_sent" = "已傳送強制結束指令";
+"termination.safe_release_sent" = "已傳送安全釋放要求";
 "termination.already_stopped" = "程序已經停止";
 "error.launch_failed" = "未能啟動所需系統工具：%@";
 "error.timeout" = "「%@」掃描逾時，這次掃描已停止。";

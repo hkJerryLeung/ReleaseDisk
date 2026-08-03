@@ -154,6 +154,7 @@ struct InspectionSnapshot: Sendable {
 enum ProcessTerminationMode: Equatable, Sendable {
     case normal
     case force
+    case safeRelease
 }
 
 enum TerminationMessage: Equatable, Sendable {

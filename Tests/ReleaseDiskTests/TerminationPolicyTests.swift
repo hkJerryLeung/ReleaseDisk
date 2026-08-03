@@ -88,6 +88,55 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertNotEqual(policy.eligibility(of: appleLibraryTool), .allowed)
     }
 
+    func testOffersSafeReleaseOnlyForVerifiedReadOnlyFinder() {
+        let finderPath =
+            "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+        let readOnlyFinder = makeProcess(
+            pid: 710,
+            command: "Finder",
+            userID: 501,
+            executablePath: finderPath,
+            isSystemProcess: true
+        )
+        let writingFinder = makeProcess(
+            pid: 711,
+            command: "Finder",
+            userID: 501,
+            executablePath: finderPath,
+            accessMode: .write,
+            isSystemProcess: true
+        )
+        let unknownAccessFinder = makeProcess(
+            pid: 712,
+            command: "Finder",
+            userID: 501,
+            executablePath: finderPath,
+            accessMode: .unknown,
+            isSystemProcess: true
+        )
+        let wrongPathFinder = makeProcess(
+            pid: 713,
+            command: "Finder",
+            userID: 501,
+            executablePath: "/Applications/Finder.app/Contents/MacOS/Finder",
+            isSystemProcess: true
+        )
+
+        XCTAssertEqual(policy.eligibility(of: readOnlyFinder), .safeRelease)
+        XCTAssertEqual(
+            policy.eligibility(of: writingFinder),
+            .protected(reason: .systemProcess)
+        )
+        XCTAssertEqual(
+            policy.eligibility(of: unknownAccessFinder),
+            .protected(reason: .systemProcess)
+        )
+        XCTAssertEqual(
+            policy.eligibility(of: wrongPathFinder),
+            .protected(reason: .systemProcess)
+        )
+    }
+
     func testRejectsPIDReuseBeforeSendingSignal() {
         let target = makeProcess(
             pid: 999_999,
@@ -150,6 +199,93 @@ final class TerminationPolicyTests: XCTestCase {
 
         XCTAssertEqual(recorder.signals, [SIGTERM])
         XCTAssertEqual(result.map(\.message), [.signalSent(.normal)])
+    }
+
+    func testSafeReleaseSendsSIGTERMOnlyToVerifiedFinder() {
+        let process = makeProcess(
+            pid: 720,
+            command: "Finder",
+            userID: 501,
+            executablePath:
+                "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            isSystemProcess: true
+        )
+        let recorder = SignalRecorder()
+        let terminator = ProcessTerminator(
+            policy: policy,
+            identityProvider: { _ in process.identity },
+            signalSender: { pid, signal in
+                recorder.send(pid: pid, signal: signal)
+            }
+        )
+
+        let result = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .safeRelease,
+            requiredVolumeID: "disk-test"
+        )
+
+        XCTAssertEqual(recorder.signals, [SIGTERM])
+        XCTAssertEqual(result.map(\.message), [.signalSent(.safeRelease)])
+    }
+
+    func testFinderSafeReleaseCannotBeEscalatedToForceQuit() {
+        let process = makeProcess(
+            pid: 721,
+            command: "Finder",
+            userID: 501,
+            executablePath:
+                "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            isSystemProcess: true
+        )
+        let recorder = SignalRecorder()
+        let terminator = ProcessTerminator(
+            policy: policy,
+            identityProvider: { _ in process.identity },
+            signalSender: { pid, signal in
+                recorder.send(pid: pid, signal: signal)
+            }
+        )
+
+        let result = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .force,
+            requiredVolumeID: "disk-test"
+        )
+
+        XCTAssertTrue(recorder.signals.isEmpty)
+        XCTAssertFalse(result[0].succeeded)
+        XCTAssertEqual(result[0].message, .protected(.appleProcess))
+    }
+
+    func testSafeReleaseModeRejectsRegularUserProcesses() {
+        let process = makeProcess(
+            pid: 722,
+            command: "node",
+            userID: 501,
+            executablePath: "/opt/homebrew/bin/node"
+        )
+        let recorder = SignalRecorder()
+        let terminator = ProcessTerminator(
+            policy: policy,
+            identityProvider: { _ in process.identity },
+            signalSender: { pid, signal in
+                recorder.send(pid: pid, signal: signal)
+            }
+        )
+
+        let result = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .safeRelease,
+            requiredVolumeID: "disk-test"
+        )
+
+        XCTAssertTrue(recorder.signals.isEmpty)
+        XCTAssertFalse(result[0].succeeded)
+        XCTAssertEqual(result[0].message, .protected(.protectedProcess))
     }
 
     func testForceModeSendsSIGKILLOnlyOnceForDuplicatePID() {
@@ -315,7 +451,9 @@ final class TerminationPolicyTests: XCTestCase {
         userID: UInt32,
         executablePath: String,
         startSeconds: UInt64 = 100,
-        volumeIDs: Set<String> = ["disk-test"]
+        volumeIDs: Set<String> = ["disk-test"],
+        accessMode: BlockingAccessMode = .read,
+        isSystemProcess: Bool = false
     ) -> BlockingProcess {
         BlockingProcess(
             pid: pid,
@@ -325,7 +463,7 @@ final class TerminationPolicyTests: XCTestCase {
                 BlockingFile(
                     path: "/Volumes/Work/file",
                     descriptor: "3",
-                    accessMode: .read
+                    accessMode: accessMode
                 )
             ],
             volumeIDs: volumeIDs,
@@ -336,7 +474,7 @@ final class TerminationPolicyTests: XCTestCase {
                 startSeconds: startSeconds,
                 startMicroseconds: 0,
                 executablePath: executablePath,
-                isSystemProcess: false
+                isSystemProcess: isSystemProcess
             )
         )
     }
