@@ -52,6 +52,10 @@
 "settings.language.title" = "Display Language";
 "settings.language.description" = "Choose the language used throughout ReleaseDisk.";
 "settings.language.default_note" = "English is the default for new installations. Changes apply immediately.";
+"settings.startup.title" = "Open at Login";
+"settings.startup.description" = "Automatically launch ReleaseDisk when you log in to macOS.";
+"settings.startup.needs_approval" = "Waiting for permission. Allow ReleaseDisk under System Settings → Login Items.";
+"action.open_login_items" = "Open Login Items Settings";
 "settings.website.title" = "What’s that";
 "settings.website.description" = "Visit the WWT production house website.";
 "action.visit_website" = "Open hkwwt.com";

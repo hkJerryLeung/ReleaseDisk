@@ -52,6 +52,10 @@
 "settings.language.title" = "表示言語";
 "settings.language.description" = "ReleaseDisk 全体で使用する言語を選択します。";
 "settings.language.default_note" = "新規インストールでは英語が既定です。変更はすぐに反映されます。";
+"settings.startup.title" = "ログイン時に開く";
+"settings.startup.description" = "macOS にログインしたとき、ReleaseDisk を自動起動します。";
+"settings.startup.needs_approval" = "許可待ちです。「システム設定 → ログイン項目」で ReleaseDisk を許可してください。";
+"action.open_login_items" = "ログイン項目設定を開く";
 "settings.website.title" = "What’s that";
 "settings.website.description" = "WWT プロダクションハウスのウェブサイトを開きます。";
 "action.visit_website" = "hkwwt.com を開く";

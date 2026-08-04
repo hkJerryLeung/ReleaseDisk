@@ -4,9 +4,9 @@
 
 ReleaseDisk is a native macOS menu-bar utility that shows which user-level processes are keeping an external drive busy. It helps you inspect the blocker, request a normal stop, and then eject the drive safely in Finder.
 
-[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.2.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
+[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.3.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
 
-> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.2): ad-hoc signed and not Apple-notarized.
+> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.3): ad-hoc signed and not Apple-notarized.
 
 ## Why it exists
 
@@ -25,6 +25,7 @@ External SSDs and HDDs can refuse to eject without telling you which app, termin
 - Keeps Finder out of all bulk and force-quit actions; its narrowly scoped **Safe Release** action is shown only for verified read-only access.
 - Rescans after mount, unmount, and rename events.
 - Supports English, Traditional Chinese (Hong Kong), Simplified Chinese, and Japanese.
+- Offers an Open at Login preference in Settings.
 - Checks GitHub Releases for updates from inside the app.
 - Runs locally with no telemetry.
 
@@ -47,7 +48,7 @@ The release archive requires:
 - macOS 13 or later
 - Apple Silicon
 
-Download [ReleaseDisk-v0.3.2.zip](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.2.zip), unzip it, and move `ReleaseDisk.app` to `/Applications`.
+Download [ReleaseDisk-v0.3.3.zip](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.3.zip), unzip it, and move `ReleaseDisk.app` to `/Applications`.
 
 Because the preview is not Apple-notarized, macOS may block the first launch. Right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security** after reviewing this repository and the release checksum.
 

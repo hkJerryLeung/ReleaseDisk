@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.3 — 2026-08-04
+
+- Added an Open at Login toggle in Settings, backed by `SMAppService`, with a System Settings deep link when approval is required.
+
+### Distribution status
+
+The v0.3.3 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+
 ## v0.3.2 — 2026-08-03
 
 - Added a Finder-only Safe Release action for verified read-only drive handles. It revalidates the exact process identity, sends `SIGTERM` only, and never participates in bulk or force-quit actions.

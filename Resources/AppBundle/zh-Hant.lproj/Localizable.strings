@@ -52,6 +52,10 @@
 "settings.language.title" = "顯示語言";
 "settings.language.description" = "選擇 ReleaseDisk 介面使用的語言。";
 "settings.language.default_note" = "新安裝預設使用英文；變更會即時套用。";
+"settings.startup.title" = "開機自動開啟";
+"settings.startup.description" = "登入 macOS 時自動啟動 ReleaseDisk。";
+"settings.startup.needs_approval" = "等待許可。請在「系統設定 → 登入項目」允許 ReleaseDisk。";
+"action.open_login_items" = "開啟登入項目設定";
 "settings.website.title" = "What’s that";
 "settings.website.description" = "前往 WWT 製作公司網站。";
 "action.visit_website" = "開啟 hkwwt.com";

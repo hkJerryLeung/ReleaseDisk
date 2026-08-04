@@ -28,6 +28,7 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 20) {
                 languageSection
+                startupSection
                 websiteSection
                 updateSection
             }
@@ -37,6 +38,7 @@ struct SettingsView: View {
         .background(WWTTheme.background)
         .preferredColorScheme(.dark)
         .onAppear {
+            settings.refreshOpenAtLoginStatus()
             updater.checkForUpdates()
         }
     }
@@ -86,6 +88,53 @@ struct SettingsView: View {
                 Text(localizer.string(.languageDefaultNote))
                     .font(.system(size: 11))
                     .foregroundStyle(WWTTheme.textMuted)
+            }
+        }
+    }
+
+    private var startupSection: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    sectionHeading(
+                        localizer.string(.startupTitle),
+                        detail: localizer.string(.startupDescription)
+                    )
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        localizer.string(.startupTitle),
+                        isOn: $settings.openAtLogin
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(WWTTheme.accentSecondary)
+                    .accessibilityLabel(localizer.string(.startupTitle))
+                }
+
+                if settings.openAtLoginNeedsApproval {
+                    Text(localizer.string(.startupNeedsApproval))
+                        .font(.system(size: 11))
+                        .foregroundStyle(WWTTheme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button {
+                        settings.openSystemLoginItemsSettings()
+                    } label: {
+                        Text(localizer.string(.startupOpenLoginItems))
+                    }
+                    .buttonStyle(
+                        WWTButtonStyle(kind: .outline, compact: true)
+                    )
+                }
+
+                if let error = settings.openAtLoginError {
+                    Text(error)
+                        .font(.system(size: 11))
+                        .foregroundStyle(WWTTheme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
