@@ -19,7 +19,7 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(policy.eligibility(of: process), .allowed)
     }
 
-    func testProtectsOwnRootAndAppleSystemProcesses() {
+    func testProtectsSelfButAllowsRootAndAppleSystemAttempts() {
         let own = makeProcess(
             pid: 999,
             command: "ReleaseDisk",
@@ -39,9 +39,14 @@ final class TerminationPolicyTests: XCTestCase {
             executablePath: "/System/Library/PrivateFrameworks/helper"
         )
 
-        XCTAssertNotEqual(policy.eligibility(of: own), .allowed)
-        XCTAssertNotEqual(policy.eligibility(of: root), .allowed)
-        XCTAssertNotEqual(policy.eligibility(of: apple), .allowed)
+        XCTAssertEqual(
+            policy.eligibility(of: own),
+            .protected(reason: .selfProcess)
+        )
+        XCTAssertEqual(policy.eligibility(of: root), .allowed)
+        XCTAssertEqual(policy.eligibility(of: apple), .allowed)
+        XCTAssertEqual(policy.classification(of: root), .otherUser)
+        XCTAssertEqual(policy.classification(of: apple), .appleProcess)
     }
 
     func testProtectsProcessWhenIdentityCannotBeVerified() {
@@ -63,7 +68,7 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertNotEqual(policy.eligibility(of: process), .allowed)
     }
 
-    func testProtectsAppleDaemonsOutsideSystemLibrary() {
+    func testAllowsAppleDaemonsOutsideSystemLibrary() {
         let libexecDaemon = makeProcess(
             pid: 700,
             command: "apple-daemon",
@@ -83,9 +88,12 @@ final class TerminationPolicyTests: XCTestCase {
             executablePath: "/Library/Apple/System/Library/CoreServices/tool"
         )
 
-        XCTAssertNotEqual(policy.eligibility(of: libexecDaemon), .allowed)
-        XCTAssertNotEqual(policy.eligibility(of: systemAdminDaemon), .allowed)
-        XCTAssertNotEqual(policy.eligibility(of: appleLibraryTool), .allowed)
+        XCTAssertEqual(policy.eligibility(of: libexecDaemon), .allowed)
+        XCTAssertEqual(policy.eligibility(of: systemAdminDaemon), .allowed)
+        XCTAssertEqual(policy.eligibility(of: appleLibraryTool), .allowed)
+        XCTAssertEqual(policy.classification(of: libexecDaemon), .appleProcess)
+        XCTAssertEqual(policy.classification(of: systemAdminDaemon), .appleProcess)
+        XCTAssertEqual(policy.classification(of: appleLibraryTool), .appleProcess)
     }
 
     func testOffersSafeReleaseOnlyForVerifiedReadOnlyFinder() {
@@ -125,15 +133,15 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(policy.eligibility(of: readOnlyFinder), .safeRelease)
         XCTAssertEqual(
             policy.eligibility(of: writingFinder),
-            .protected(reason: .systemProcess)
+            .allowed
         )
         XCTAssertEqual(
             policy.eligibility(of: unknownAccessFinder),
-            .protected(reason: .systemProcess)
+            .allowed
         )
         XCTAssertEqual(
             policy.eligibility(of: wrongPathFinder),
-            .protected(reason: .systemProcess)
+            .allowed
         )
     }
 
@@ -201,6 +209,74 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(result.map(\.message), [.signalSent(.normal)])
     }
 
+    func testAppleSystemProcessSupportsStopAndKill() {
+        let process = makeProcess(
+            pid: 68_462,
+            command: "QuickTime Player",
+            userID: 501,
+            executablePath:
+                "/System/Applications/QuickTime Player.app/Contents/MacOS/QuickTime Player"
+        )
+        let recorder = SignalRecorder()
+        let terminator = ProcessTerminator(
+            policy: policy,
+            identityProvider: { _ in process.identity },
+            signalSender: { pid, signal in
+                recorder.send(pid: pid, signal: signal)
+            }
+        )
+
+        let stopResult = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .normal,
+            requiredVolumeID: "disk-test"
+        )
+        let killResult = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .force,
+            requiredVolumeID: "disk-test"
+        )
+
+        XCTAssertEqual(policy.classification(of: process), .appleProcess)
+        XCTAssertEqual(recorder.signals, [SIGTERM, SIGKILL])
+        XCTAssertEqual(stopResult.map(\.message), [.signalSent(.normal)])
+        XCTAssertEqual(killResult.map(\.message), [.signalSent(.force)])
+    }
+
+    func testPermissionFailureIsReportedAfterSystemProcessAttempt() {
+        let process = makeProcess(
+            pid: 321,
+            command: "backupd",
+            userID: 0,
+            executablePath: "/System/Library/CoreServices/backupd",
+            isSystemProcess: true
+        )
+        let terminator = ProcessTerminator(
+            policy: policy,
+            identityProvider: { _ in process.identity },
+            signalSender: { _, _ in
+                errno = EPERM
+                return -1
+            }
+        )
+
+        let result = terminator.terminate(
+            targets: [process],
+            verifiedCurrentBlockers: [process],
+            mode: .force,
+            requiredVolumeID: "disk-test"
+        )
+
+        XCTAssertFalse(result[0].succeeded)
+        if case .systemError(let message) = result[0].message {
+            XCTAssertFalse(message.isEmpty)
+        } else {
+            XCTFail("Expected the macOS permission error to be reported")
+        }
+    }
+
     func testSafeReleaseSendsSIGTERMOnlyToVerifiedFinder() {
         let process = makeProcess(
             pid: 720,
@@ -230,7 +306,7 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(result.map(\.message), [.signalSent(.safeRelease)])
     }
 
-    func testFinderSafeReleaseCannotBeEscalatedToForceQuit() {
+    func testFinderCanBeForceQuitAfterConfirmation() {
         let process = makeProcess(
             pid: 721,
             command: "Finder",
@@ -255,9 +331,9 @@ final class TerminationPolicyTests: XCTestCase {
             requiredVolumeID: "disk-test"
         )
 
-        XCTAssertTrue(recorder.signals.isEmpty)
-        XCTAssertFalse(result[0].succeeded)
-        XCTAssertEqual(result[0].message, .protected(.appleProcess))
+        XCTAssertEqual(recorder.signals, [SIGKILL])
+        XCTAssertTrue(result[0].succeeded)
+        XCTAssertEqual(result[0].message, .signalSent(.force))
     }
 
     func testSafeReleaseModeRejectsRegularUserProcesses() {
@@ -315,7 +391,7 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(result.map(\.message), [.signalSent(.force)])
     }
 
-    func testForceModeDoesNotBypassProtectedProcessPolicy() {
+    func testForceModeAllowsClassifiedProtectedProcess() {
         let process = makeProcess(
             pid: 125,
             command: "backupd",
@@ -338,12 +414,9 @@ final class TerminationPolicyTests: XCTestCase {
             requiredVolumeID: "disk-test"
         )
 
-        XCTAssertTrue(recorder.signals.isEmpty)
-        XCTAssertFalse(result[0].succeeded)
-        XCTAssertEqual(
-            result[0].message,
-            .protected(.protectedProcess)
-        )
+        XCTAssertEqual(recorder.signals, [SIGKILL])
+        XCTAssertTrue(result[0].succeeded)
+        XCTAssertEqual(result[0].message, .signalSent(.force))
     }
 
     func testForceModeFailsClosedWhenImmediatePreflightChanges() {

@@ -15,6 +15,15 @@ enum TerminationEligibility: Equatable, Sendable {
     case allowed
     case safeRelease
     case protected(reason: ProtectionReason)
+
+    var allowsTerminationAttempt: Bool {
+        switch self {
+        case .allowed, .safeRelease:
+            return true
+        case .protected:
+            return false
+        }
+    }
 }
 
 struct TerminationPolicy: Sendable {
@@ -59,20 +68,17 @@ struct TerminationPolicy: Sendable {
     }
 
     func eligibility(of process: BlockingProcess) -> TerminationEligibility {
-        if process.pid <= 1 {
-            return .protected(reason: .coreProcess)
-        }
-
-        if process.pid == currentProcessID {
-            return .protected(reason: .selfProcess)
+        if let reason = classification(of: process) {
+            switch reason {
+            case .coreProcess, .selfProcess, .unknownIdentity:
+                return .protected(reason: reason)
+            case .otherUser, .systemProcess, .appleProcess, .protectedProcess:
+                break
+            }
         }
 
         guard let identity = process.identity else {
             return .protected(reason: .unknownIdentity)
-        }
-
-        if process.userID != currentUserID || identity.userID != currentUserID {
-            return .protected(reason: .otherUser)
         }
 
         if process.command == "Finder",
@@ -83,20 +89,40 @@ struct TerminationPolicy: Sendable {
             return .safeRelease
         }
 
+        return .allowed
+    }
+
+    func classification(of process: BlockingProcess) -> ProtectionReason? {
+        if process.pid <= 1 {
+            return .coreProcess
+        }
+
+        if process.pid == currentProcessID {
+            return .selfProcess
+        }
+
+        guard let identity = process.identity else {
+            return .unknownIdentity
+        }
+
+        if process.userID != currentUserID || identity.userID != currentUserID {
+            return .otherUser
+        }
+
         if identity.isSystemProcess {
-            return .protected(reason: .systemProcess)
+            return .systemProcess
         }
 
         if Self.protectedExecutablePrefixes.contains(where: {
             identity.executablePath.hasPrefix($0)
         }) {
-            return .protected(reason: .appleProcess)
+            return .appleProcess
         }
 
         if Self.protectedCommands.contains(process.command) {
-            return .protected(reason: .protectedProcess)
+            return .protectedProcess
         }
 
-        return .allowed
+        return nil
     }
 }

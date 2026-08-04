@@ -9,4 +9,4 @@ Thanks for helping improve ReleaseDisk.
 
 Bug reports should include the macOS version, Mac architecture, ReleaseDisk version, expected behavior, and steps to reproduce. Remove personal paths, volume names, filenames, and process details before posting logs or screenshots.
 
-Do not weaken protected-process rules, add silent force termination, or treat an empty blocker list as permission to unplug a drive.
+Do not weaken PID, start-time, user-ID, executable-path, volume-scope, self-process, PID 1, or unknown-identity checks. Never add silent force termination or treat an empty blocker list as permission to unplug a drive.

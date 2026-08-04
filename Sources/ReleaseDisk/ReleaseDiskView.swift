@@ -407,25 +407,28 @@ private struct VolumeCard: View {
                 sectionDivider
 
                 ForEach(inspection.blockers) { blocker in
+                    let eligibility = monitor.eligibility(of: blocker)
                     ProcessRow(
                         blocker: blocker,
                         volume: inspection.volume,
-                        eligibility: monitor.eligibility(of: blocker),
+                        eligibility: eligibility,
+                        classification: monitor.classification(of: blocker),
                         isBusy: monitor.busyProcessIDs.contains(
                             blocker.pid
                         ),
                         localizer: localizer,
                         onTerminate: {
-                            monitor.terminate(
-                                blocker,
-                                on: inspection.volume
-                            )
-                        },
-                        onSafeRelease: {
-                            monitor.safeRelease(
-                                blocker,
-                                on: inspection.volume
-                            )
+                            if eligibility == .safeRelease {
+                                monitor.safeRelease(
+                                    blocker,
+                                    on: inspection.volume
+                                )
+                            } else {
+                                monitor.terminate(
+                                    blocker,
+                                    on: inspection.volume
+                                )
+                            }
                         },
                         onForceTerminate: {
                             monitor.forceTerminate(
@@ -460,7 +463,7 @@ private struct VolumeCard: View {
 
     private var eligibleBlockers: [BlockingProcess] {
         inspection.blockers.filter {
-            monitor.eligibility(of: $0) == .allowed
+            monitor.eligibility(of: $0).allowsTerminationAttempt
         }
     }
 
@@ -522,10 +525,10 @@ private struct ProcessRow: View {
     let blocker: BlockingProcess
     let volume: MountedVolume
     let eligibility: TerminationEligibility
+    let classification: ProtectionReason?
     let isBusy: Bool
     let localizer: Localizer
     let onTerminate: () -> Void
-    let onSafeRelease: () -> Void
     let onForceTerminate: () -> Void
 
     var body: some View {
@@ -601,14 +604,13 @@ private struct ProcessRow: View {
 
     @ViewBuilder
     private var trailingControls: some View {
-        switch eligibility {
-        case .allowed:
-            if isBusy {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(WWTTheme.textPrimary)
-                    .frame(width: 68, height: 30)
-            } else {
+        if isBusy {
+            ProgressView()
+                .controlSize(.small)
+                .tint(WWTTheme.textPrimary)
+                .frame(width: 68, height: 30)
+        } else {
+            VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 6) {
                     Button {
                         onTerminate()
@@ -647,73 +649,18 @@ private struct ProcessRow: View {
                         )
                     )
                 }
-            }
 
-        case .safeRelease:
-            if isBusy {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(WWTTheme.textPrimary)
-                    .frame(width: 82, height: 30)
-            } else {
-                Button {
-                    confirmSafeRelease()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(localizer.string(.safeRelease))
+                if let classification {
+                    HStack(spacing: 4) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 9))
+                        Text(classification.localized(using: localizer))
+                            .font(.system(size: 9))
                             .lineLimit(1)
                     }
+                    .foregroundStyle(WWTTheme.textMuted)
                 }
-                .buttonStyle(
-                    WWTButtonStyle(kind: .outline, compact: true)
-                )
-                .help(
-                    localizer.format(
-                        .safeReleaseHelp,
-                        blocker.command
-                    )
-                )
-                .accessibilityLabel(
-                    localizer.format(
-                        .safeReleaseAccessibility,
-                        blocker.command
-                    )
-                )
             }
-
-        case .protected(let reason):
-            VStack(alignment: .trailing, spacing: 4) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 13))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                Text(reason.localized(using: localizer))
-                    .font(.system(size: 9))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 88, alignment: .trailing)
-            }
-        }
-    }
-
-    private func confirmSafeRelease() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = localizer.format(
-            .safeReleaseConfirmTitle,
-            blocker.command
-        )
-        alert.informativeText = localizer.string(
-            .safeReleaseConfirmBody
-        )
-        alert.addButton(
-            withTitle: localizer.string(.safeReleaseConfirmAction)
-        )
-        alert.addButton(withTitle: localizer.string(.cancel))
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            onSafeRelease()
         }
     }
 

@@ -64,12 +64,16 @@ final class DriveMonitor: NSObject, ObservableObject {
 
     var eligibleBlockers: [BlockingProcess] {
         (snapshot?.allBlockers ?? []).filter {
-            policy.eligibility(of: $0) == .allowed
+            policy.eligibility(of: $0).allowsTerminationAttempt
         }
     }
 
     func eligibility(of process: BlockingProcess) -> TerminationEligibility {
         policy.eligibility(of: process)
+    }
+
+    func classification(of process: BlockingProcess) -> ProtectionReason? {
+        policy.classification(of: process)
     }
 
     @objc
@@ -136,7 +140,7 @@ final class DriveMonitor: NSObject, ObservableObject {
 
     func forceTerminateAll(in inspection: VolumeInspection) {
         let targets = inspection.blockers.filter {
-            policy.eligibility(of: $0) == .allowed
+            policy.eligibility(of: $0).allowsTerminationAttempt
         }
         terminate(
             targets,

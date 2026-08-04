@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.4 — 2026-08-04
+
+- Added visible Stop and Force Quit actions to every detected process row, including Apple and macOS processes.
+- Apple, system, root, and other-user processes are now signalled after identity revalidation; macOS permission or SIP refusals are reported in the app.
+- Retained PID-reuse, volume-scope, self-process, PID 1, and unknown-identity safeguards.
+
+### Distribution status
+
+The v0.3.4 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+
 ## v0.3.3 — 2026-08-04
 
 - Added an Open at Login toggle in Settings, backed by `SMAppService`, with a System Settings deep link when approval is required.
