@@ -37,7 +37,7 @@
 "alert.force_quit.title" = "強制結束 %@？";
 "alert.force_quit.body" = "ReleaseDisk 會先重新核對程序身份，再立即強制結束（SIGKILL）。程序不會有機會先儲存；未儲存的變更可能會遺失，正在寫入的檔案亦可能損壞。";
 "alert.force_quit.confirm" = "強制結束";
-"action.force_quit_all" = "全部強制結束";
+"action.force_quit_all" = "全部";
 "action.force_quit_all_help" = "立即強制結束 %ld 個佔用「%@」並已核實身份的程序（SIGKILL）";
 "accessibility.force_quit_all" = "強制結束 %ld 個佔用「%@」並已核實身份的程序";
 "alert.force_quit_all.title" = "強制結束 %ld 個佔用「%@」的程序？";

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum WWTTheme {
@@ -22,9 +23,9 @@ enum WWTTheme {
     static let danger = color(225, 112, 85)
     static let success = color(0, 184, 148)
 
-    static let borderSubtle = Color.white.opacity(0.06)
-    static let borderDefault = Color.white.opacity(0.10)
-    static let borderStrong = Color.white.opacity(0.18)
+    static let borderSubtle = Color.white.opacity(0.14)
+    static let borderDefault = Color.white.opacity(0.18)
+    static let borderStrong = Color.white.opacity(0.26)
 
     static let fastAnimation = Animation.timingCurve(
         0.22,
@@ -87,6 +88,7 @@ struct WWTButtonStyle: ButtonStyle {
                 WWTTheme.fastAnimation,
                 value: configuration.isPressed
             )
+            .wwtHideFocusRing()
     }
 
     private var foregroundColor: Color {
@@ -172,6 +174,7 @@ struct WWTIconButtonStyle: ButtonStyle {
                 WWTTheme.fastAnimation,
                 value: configuration.isPressed
             )
+            .wwtHideFocusRing()
     }
 
     private var foregroundColor: Color {
@@ -204,6 +207,70 @@ struct WWTIconButtonStyle: ButtonStyle {
             return WWTTheme.borderDefault
         case .destructive:
             return Color.clear
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func wwtHideFocusRing() -> some View {
+        if #available(macOS 14.0, *) {
+            self
+                .focusEffectDisabled(true)
+                .background(FocusRingDisabler())
+        } else {
+            self
+                .focusable(false)
+                .background(FocusRingDisabler())
+        }
+    }
+}
+
+private struct FocusRingDisabler: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        FocusRingDisabledView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+private final class FocusRingDisabledView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        clearFocusRings()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        clearFocusRings()
+    }
+
+    private func clearFocusRings() {
+        var current: NSView? = superview
+        while let view = current {
+            disableFocusRing(on: view)
+            current = view.superview
+        }
+        if let content = window?.contentView {
+            disableFocusRings(in: content)
+        }
+    }
+
+    private func disableFocusRings(in root: NSView) {
+        disableFocusRing(on: root)
+        for subview in root.subviews {
+            disableFocusRings(in: subview)
+        }
+    }
+
+    private func disableFocusRing(on view: NSView) {
+        view.focusRingType = .none
+        if let button = view as? NSButton {
+            button.focusRingType = .none
         }
     }
 }

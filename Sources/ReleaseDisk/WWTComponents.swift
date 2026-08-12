@@ -64,19 +64,7 @@ struct WWTWebsiteButton: View {
         Button {
             AppLinks.openWebsite()
         } label: {
-            HStack(spacing: 8) {
-                WWTLogoView(height: 14)
-                Rectangle()
-                    .fill(WWTTheme.borderStrong)
-                    .frame(width: 1, height: 14)
-                Text("hkwwt.com")
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .fixedSize(horizontal: true, vertical: false)
+            WWTLogoView(height: 14)
         }
         .buttonStyle(WWTButtonStyle(kind: .glass, compact: true))
         .help(localizer.string(.visitWebsite))
@@ -93,20 +81,11 @@ struct WWTBuyMeCoffeeButton: View {
         Button {
             AppLinks.openBuyMeCoffee()
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "cup.and.saucer.fill")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(WWTTheme.warning)
-                Text(localizer.string(.buyMeCoffee))
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            .fixedSize(horizontal: true, vertical: false)
+            Image(systemName: "cup.and.saucer.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(WWTTheme.warning)
         }
-        .buttonStyle(WWTButtonStyle(kind: .glass, compact: true))
+        .buttonStyle(WWTIconButtonStyle())
         .help(localizer.string(.buyMeCoffeeAccessibility))
         .accessibilityLabel(
             localizer.string(.buyMeCoffeeAccessibility)

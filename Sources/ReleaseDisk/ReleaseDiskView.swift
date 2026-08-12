@@ -41,6 +41,7 @@ struct ReleaseDiskView: View {
             alignment: .top
         )
         .background(WWTTheme.background)
+        .wwtHideFocusRing()
         .overlay(alignment: .bottomTrailing) {
             PanelResizeGrip(
                 width: $settings.panelWidth,
@@ -85,6 +86,7 @@ struct ReleaseDiskView: View {
                     .font(.system(size: 14, weight: .medium))
             }
             .buttonStyle(WWTIconButtonStyle())
+            .wwtHideFocusRing()
             .help(localizer.string(.settings))
             .accessibilityLabel(
                 localizer.string(.settingsAccessibility)
@@ -103,6 +105,7 @@ struct ReleaseDiskView: View {
                 }
             }
             .buttonStyle(WWTIconButtonStyle())
+            .wwtHideFocusRing()
             .disabled(monitor.isScanning)
             .help(localizer.string(.refresh))
             .accessibilityLabel(
@@ -116,6 +119,7 @@ struct ReleaseDiskView: View {
                     .font(.system(size: 13, weight: .semibold))
             }
             .buttonStyle(WWTIconButtonStyle())
+            .wwtHideFocusRing()
             .help(localizer.string(.quitApp))
             .accessibilityLabel(localizer.string(.quitApp))
         }
@@ -362,14 +366,14 @@ private struct VolumeCard: View {
                     } label: {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 6) {
-                                Image(systemName: "xmark.octagon.fill")
-                                    .font(.system(size: 10))
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
                                 Text(localizer.string(.forceQuitAll))
                                     .lineLimit(1)
                             }
 
-                            Image(systemName: "xmark.octagon.fill")
-                                .font(.system(size: 11))
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
                         }
                     }
                     .buttonStyle(
@@ -451,7 +455,7 @@ private struct VolumeCard: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(WWTTheme.borderSubtle, lineWidth: 1)
+                .stroke(WWTTheme.borderStrong, lineWidth: 1)
         }
     }
 

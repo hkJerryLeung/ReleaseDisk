@@ -1,0 +1,224 @@
+{
+  "category": "kinetic-type",
+  "duration_s": 10.0,
+  "fps": 30,
+  "canvas": {
+    "w": 1920,
+    "h": 1080,
+    "aspect": "16:9"
+  },
+  "style": "WWT Release Precision: a disciplined Swiss grid on #060608, deep-red geometric signal sweeps, warm-white oversized Barlow Condensed supers, and sparse IBM Plex Mono metadata. Fast, exact SaaS-launch pacing with one measured ambient move per scene. The product UI is literal proof: preserve every native pixel and color in assets/release-disk-screenshot.png and use only crop, uniform scale, framing, callouts, and seek-safe motion. Use assets/release-disk-icon.png and assets/wwt-logo.png as supplied. No gradients, glassmorphism, generated UI, stock footage, narration, captions, music, or media color treatment.",
+  "palette": [
+    "#060608",
+    "#141416",
+    "#990011",
+    "#F5000A",
+    "#E8E8EC",
+    "#98989E"
+  ],
+  "font": "Barlow Condensed",
+  "beats": [
+    0.0,
+    2.1,
+    5.0,
+    7.5
+  ],
+  "export": "mp4",
+  "asset_needs": [],
+  "shot_brief": "Four hard-edged beats move from friction to proof to action to product: WON'T EJECT? lands immediately at oversized scale; a deep-red signal sweep exposes the real ReleaseDisk screenshot and isolates a blocking process; the frame tightens on the real Stop control before the app icon's eject arrow completes STOP. THEN EJECT.; then the motion resolves into a restrained ReleaseDisk lockup with the supplied WWT mark. The single dominant motion idea is one left-to-right deep-red signal sweep, repeated unchanged at 2.1s, 5.0s, and 7.5s, that becomes each transition, crop edge, and callout while all product UI remains pixel-true.",
+  "block": "caption-kinetic-slam",
+  "customize": {
+    "reuse_as_motion_base": "caption-kinetic-slam",
+    "words": [
+      "WON'T EJECT?",
+      "SEE WHAT'S BLOCKING.",
+      "STOP. THEN EJECT.",
+      "ReleaseDisk"
+    ],
+    "emphasis_words": [
+      "EJECT?",
+      "SEE",
+      "BLOCKING.",
+      "STOP.",
+      "EJECT.",
+      "ReleaseDisk"
+    ],
+    "palette": [
+      "#060608",
+      "#141416",
+      "#990011",
+      "#F5000A",
+      "#E8E8EC",
+      "#98989E"
+    ],
+    "display_font": "Barlow Condensed",
+    "technical_font": "IBM Plex Mono",
+    "timing": "Retarget the block to the four fixed scene intervals 0.0–2.1, 2.1–5.0, 5.0–7.5, and 7.5–10.0. Keep the block's decisive slam language but remove bounce, shake, glow, and playful overshoot; use expo.out or power4.out into the CSS hero-frame end states.",
+    "hand_authored_gaps": [
+      "UI-proof composition is not supplied by caption-kinetic-slam: hand-author the exact crop and uniform-scale framing of assets/release-disk-screenshot.png in scenes 2 and 3.",
+      "Hand-author a geometric callout frame aligned to an actual blocking-process row and a second frame aligned to the actual Stop control; do not redraw, replace, retouch, mask, tint, grade, blur, or recolor any screenshot pixels.",
+      "Hand-author the ReleaseDisk icon arrow lift and final icon/wordmark/WWT lockup using assets/release-disk-icon.png and assets/wwt-logo.png without modifying the supplied media.",
+      "Hand-author one reusable full-height deep-red signal-sweep transition and invoke the same implementation, direction, color, and overlap timing at exactly 2.1s, 5.0s, and 7.5s."
+    ],
+    "media_color_treatment": "none",
+    "ui_pixel_policy": "preserve-native-pixels-and-colors"
+  },
+  "content": {
+    "assets": {
+      "ui_screenshot": "assets/release-disk-screenshot.png",
+      "release_disk_icon": "assets/release-disk-icon.png",
+      "wwt_logo": "assets/wwt-logo.png"
+    },
+    "layout": {
+      "canvas_safe_area": {
+        "left": 120,
+        "right": 120,
+        "top": 90,
+        "bottom": 90
+      },
+      "grid": "12 columns with 24px gutters; align all type, proof frames, and metadata to the same Swiss grid.",
+      "hero_frames": [
+        {
+          "scene_id": "hook-wont-eject",
+          "at": 1.2,
+          "layout": "Full-canvas type hero. WON'T occupies the upper-left grid and EJECT? is the dominant lower-left word, oversized and allowed to cross the right edge while remaining readable. Keep the deep-red signal bar parked at the far left until exit anticipation; sparse mono metadata may sit at the upper-right safe-area edge."
+        },
+        {
+          "scene_id": "build-see-blocking",
+          "at": 3.6,
+          "layout": "Asymmetric split hero. Copy occupies columns 1–6, left aligned and vertically centered; the literal 702×1003 portrait screenshot occupies columns 8–12 as a tall proof slab, uniformly scaled and cropped only. A thin #F5000A callout frame may overlay the proof slab but must never obscure or alter the target row pixels."
+        },
+        {
+          "scene_id": "punch-stop-eject",
+          "at": 6.4,
+          "layout": "Action hero in two phases on one grid: first, a large pixel-true crop of the actual Stop control anchors the right half while STOP. dominates the left; second, the crop clears and THEN EJECT. spans the center-left, paired with the unmodified ReleaseDisk icon at right. Keep at least 120px separation between type and icon."
+        },
+        {
+          "scene_id": "resolve-releasedisk",
+          "at": 8.6,
+          "layout": "Centered restrained product lockup: unmodified ReleaseDisk icon above or immediately left of the ReleaseDisk wordmark, with the unmodified WWT logo as a small signature below. Keep the complete lockup inside the safe area and readable without additional panels or effects."
+        }
+      ]
+    },
+    "transitions": [
+      {
+        "id": "deep-red-signal-sweep-01",
+        "at": 2.1,
+        "from_scene": "hook-wont-eject",
+        "to_scene": "build-see-blocking",
+        "reference": "deep-red-signal-sweep",
+        "direction": "left-to-right",
+        "color": "#990011",
+        "accent_edge": "#F5000A",
+        "duration": 0.28,
+        "overlap": 0.12,
+        "instruction": "Use the shared full-height geometric sweep unchanged; its trailing edge reveals the pixel-true screenshot."
+      },
+      {
+        "id": "deep-red-signal-sweep-02",
+        "at": 5.0,
+        "from_scene": "build-see-blocking",
+        "to_scene": "punch-stop-eject",
+        "reference": "deep-red-signal-sweep",
+        "direction": "left-to-right",
+        "color": "#990011",
+        "accent_edge": "#F5000A",
+        "duration": 0.28,
+        "overlap": 0.12,
+        "instruction": "Reuse the identical sweep; its trailing edge resolves into the crop of the real Stop control."
+      },
+      {
+        "id": "deep-red-signal-sweep-03",
+        "at": 7.5,
+        "from_scene": "punch-stop-eject",
+        "to_scene": "resolve-releasedisk",
+        "reference": "deep-red-signal-sweep",
+        "direction": "left-to-right",
+        "color": "#990011",
+        "accent_edge": "#F5000A",
+        "duration": 0.28,
+        "overlap": 0.12,
+        "instruction": "Reuse the identical sweep; its trailing edge clears to near-black and reveals the final supplied-asset lockup."
+      }
+    ],
+    "scenes": [
+      {
+        "id": "hook-wont-eject",
+        "start": 0.0,
+        "end": 2.1,
+        "text": "WON'T EJECT?",
+        "emphasis_words": [
+          "EJECT?"
+        ],
+        "emotion": "urgent, terse, controlled",
+        "motion": "Customize caption-kinetic-slam for a hook inside the first 0.3s: reveal the oversized uppercase words through two decisive horizontal slices; land EJECT? in signal red with a restrained scale slam using power4.out and no bounce or shake. Hold the hero frame legibly, then anticipate the shared signal sweep by 0.12s.",
+        "beats": [
+          0.12,
+          0.62,
+          1.86
+        ]
+      },
+      {
+        "id": "build-see-blocking",
+        "start": 2.1,
+        "end": 5.0,
+        "text": "SEE WHAT'S BLOCKING.",
+        "emphasis_words": [
+          "SEE",
+          "BLOCKING."
+        ],
+        "emotion": "clear, diagnostic, confident",
+        "asset_path": "assets/release-disk-screenshot.png",
+        "media_color_treatment": "none",
+        "motion": "Use caption-kinetic-slam for the left-side super. Hand-author the UI-proof gap: reveal the supplied screenshot through the transition edge, apply one uniform-scale 92-to-100 percent push-in with crop/framing only, stop a thin signal-red sweep on an actual blocking-process row, and draw one precise callout frame outside or around that row. Preserve all screenshot pixels and native colors.",
+        "beats": [
+          2.1,
+          2.48,
+          3.45,
+          4.74
+        ]
+      },
+      {
+        "id": "punch-stop-eject",
+        "start": 5.0,
+        "end": 7.5,
+        "text": "STOP. THEN EJECT.",
+        "emphasis_words": [
+          "STOP.",
+          "EJECT."
+        ],
+        "emotion": "decisive, relieving, exact",
+        "ui_asset_path": "assets/release-disk-screenshot.png",
+        "icon_asset_path": "assets/release-disk-icon.png",
+        "media_color_treatment": "none",
+        "motion": "Use caption-kinetic-slam for STOP. and THEN EJECT. Hand-author the UI-proof gap: the shared sweep reveals a tight uniform-scale crop of the actual Stop control, with a geometric callout that does not alter its pixels; clear the crop geometrically as THEN EJECT. replaces it. Reveal the unmodified ReleaseDisk icon with only a short upward lift that echoes its arrow; no spin, bounce, glow, tint, or grade.",
+        "beats": [
+          5.0,
+          5.58,
+          6.18,
+          7.22
+        ]
+      },
+      {
+        "id": "resolve-releasedisk",
+        "start": 7.5,
+        "end": 10.0,
+        "text": "ReleaseDisk",
+        "emphasis_words": [
+          "ReleaseDisk"
+        ],
+        "emotion": "resolved, premium, assured",
+        "icon_asset_path": "assets/release-disk-icon.png",
+        "logo_asset_path": "assets/wwt-logo.png",
+        "media_color_treatment": "none",
+        "motion": "After the shared sweep settles to near-black, use the customized caption block for the ReleaseDisk wordmark and hand-author the supplied-asset lockup. Scale the unmodified app icon into place, reveal the unmodified WWT logo once as a small signature, and hold the complete hero frame through 10.0s with only faint grid drift and one restrained flat-color red indicator pulse outside the media assets.",
+        "beats": [
+          7.5,
+          7.86,
+          8.36,
+          9.7
+        ]
+      }
+    ]
+  }
+}

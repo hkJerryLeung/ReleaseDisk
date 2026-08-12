@@ -37,7 +37,7 @@
 "alert.force_quit.title" = "强制退出 %@？";
 "alert.force_quit.body" = "ReleaseDisk 会先重新核对进程身份，再立即强制退出（SIGKILL）。进程无法先保存；未保存的更改可能会丢失，正在写入的文件也可能损坏。";
 "alert.force_quit.confirm" = "强制退出";
-"action.force_quit_all" = "全部强制退出";
+"action.force_quit_all" = "全部";
 "action.force_quit_all_help" = "立即强制退出 %ld 个占用“%@”且已核实身份的进程（SIGKILL）";
 "accessibility.force_quit_all" = "强制退出 %ld 个占用“%@”且已核实身份的进程";
 "alert.force_quit_all.title" = "强制退出 %ld 个占用“%@”的进程？";

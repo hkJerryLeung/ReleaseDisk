@@ -1,0 +1,14 @@
+{
+  "duration": 10,
+  "maxStaticSec": 1.8,
+  "assertions": [
+    { "kind": "appearsBy", "selector": ".wont", "bySec": 0.6 },
+    { "kind": "appearsBy", "selector": ".proof", "bySec": 2.8 },
+    { "kind": "appearsBy", "selector": ".stop", "bySec": 5.6 },
+    { "kind": "appearsBy", "selector": ".product", "bySec": 8.4 },
+    { "kind": "before", "a": ".wont", "b": ".eject" },
+    { "kind": "staysInFrame", "selector": ".proof" },
+    { "kind": "staysInFrame", "selector": ".lock-icon" },
+    { "kind": "keepsMoving", "withinSelector": "#main-clip" }
+  ]
+}

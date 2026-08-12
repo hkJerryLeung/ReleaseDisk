@@ -36,6 +36,7 @@ struct SettingsView: View {
         }
         .frame(width: 460)
         .background(WWTTheme.background)
+        .wwtHideFocusRing()
         .preferredColorScheme(.dark)
         .onAppear {
             settings.refreshOpenAtLoginStatus()

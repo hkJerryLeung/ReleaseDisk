@@ -4,9 +4,9 @@
 
 ReleaseDisk is a native macOS menu-bar utility that shows which processes are keeping an external drive busy. It helps you inspect the blocker, request a normal stop, and then eject the drive safely in Finder.
 
-[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.4.zip) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
+[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
 
-> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.4): ad-hoc signed and not Apple-notarized.
+> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.5): ad-hoc signed and not Apple-notarized.
 
 ## Why it exists
 
@@ -49,7 +49,7 @@ The release archive requires:
 - macOS 13 or later
 - Apple Silicon
 
-Download [ReleaseDisk-v0.3.4.zip](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.4.zip), unzip it, and move `ReleaseDisk.app` to `/Applications`.
+Download [ReleaseDisk-v0.3.5.dmg](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg), open it, and drag `ReleaseDisk.app` to `/Applications`.
 
 Because the preview is not Apple-notarized, macOS may block the first launch. Right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security** after reviewing this repository and the release checksum.
 

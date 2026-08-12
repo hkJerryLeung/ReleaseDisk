@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.5 — 2026-08-12
+
+- Removed the blue focus ring on selected toolbar and action buttons.
+- Strengthened disk-card borders and made section dividers more visible.
+- Shortened Force Quit All to an X icon plus All.
+- Simplified the footer website and Buy Me a Coffee controls to icon-only buttons.
+- Added a DMG release package alongside the existing zip archive.
+
+### Distribution status
+
+The v0.3.5 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+
 ## v0.3.4 — 2026-08-04
 
 - Added visible Stop and Force Quit actions to every detected process row, including Apple and macOS processes.

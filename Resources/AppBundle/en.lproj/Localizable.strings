@@ -37,7 +37,7 @@
 "alert.force_quit.title" = "Force quit %@?";
 "alert.force_quit.body" = "ReleaseDisk will recheck the process identity, then stop it immediately (SIGKILL). The app cannot save first. Unsaved changes may be lost, and files being written may be damaged.";
 "alert.force_quit.confirm" = "Force Quit";
-"action.force_quit_all" = "Kill All";
+"action.force_quit_all" = "All";
 "action.force_quit_all_help" = "Immediately force quit %ld verified processes using %@ (SIGKILL)";
 "accessibility.force_quit_all" = "Force quit all %ld verified processes using %@";
 "alert.force_quit_all.title" = "Force quit %ld processes using %@?";

@@ -37,7 +37,7 @@
 "alert.force_quit.title" = "%@を強制終了しますか？";
 "alert.force_quit.body" = "ReleaseDisk はプロセス情報を再確認してから、直ちに強制終了します（SIGKILL）。プロセスは保存処理を行えないため、未保存の変更が失われたり、書き込み中のファイルが破損したりする可能性があります。";
 "alert.force_quit.confirm" = "強制終了";
-"action.force_quit_all" = "すべて強制終了";
+"action.force_quit_all" = "すべて";
 "action.force_quit_all_help" = "確認済みの%ld件のプロセスを直ちに強制終了（%@を使用中、SIGKILL）";
 "accessibility.force_quit_all" = "%ld件の確認済みプロセスをすべて強制終了（%@を使用中）";
 "alert.force_quit_all.title" = "%ld件のプロセスを強制終了しますか？（%@を使用中）";

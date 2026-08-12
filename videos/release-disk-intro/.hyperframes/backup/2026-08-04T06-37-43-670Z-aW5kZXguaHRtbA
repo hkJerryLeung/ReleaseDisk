@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1920, height=1080">
+  <title>ReleaseDisk — 10s WWT Intro</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <style>
+    @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;src:url('assets/fonts/barlow-condensed-600.ttf') format('truetype');font-display:block}
+    @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;src:url('assets/fonts/barlow-condensed-700.ttf') format('truetype');font-display:block}
+    @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;src:url('assets/fonts/ibm-plex-mono-400.ttf') format('truetype');font-display:block}
+    @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:600;src:url('assets/fonts/ibm-plex-mono-600.ttf') format('truetype');font-display:block}
+    :root{--canvas:#060608;--panel:#141416;--deep-red:#990011;--signal:#F5000A;--text:#E8E8EC;--muted:#98989E}
+    *{box-sizing:border-box}html,body{margin:0;background:var(--canvas);overflow:hidden}
+    #stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--canvas);color:var(--text);font-family:'Barlow Condensed',sans-serif}
+    .clip{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;background:var(--canvas)}
+    .scene{position:absolute;inset:0;visibility:hidden;background:var(--canvas)}
+    .scene-content{display:flex;position:relative;width:100%;height:100%;padding:90px 120px;box-sizing:border-box}
+    .mono{font:600 18px/1.2 'IBM Plex Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+    .rule{width:74px;height:8px;background:var(--signal);margin-bottom:24px}
+    h1,h2{margin:0;font-weight:600;text-transform:uppercase;letter-spacing:-.025em;line-height:.84}
+    .s1 .scene-content{flex-direction:column;justify-content:center;align-items:flex-start}
+    .s1 .meta{position:absolute;right:120px;top:98px}.wont{font-size:224px}.eject{font-size:390px;color:var(--signal);white-space:nowrap}
+    .s2 .scene-content{align-items:center;gap:72px}.copy{width:690px;flex:none}.copy h2{font-size:174px}.copy .red{color:var(--signal)}
+    .proof{position:relative;margin-left:auto;width:620px;height:870px;background:var(--panel);overflow:hidden;border:2px solid var(--muted)}
+    .proof img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+    .callout{position:absolute;left:30px;right:30px;top:49%;height:92px;border:4px solid var(--signal);pointer-events:none}.callout:before{content:'BLOCKING PROCESS';position:absolute;right:0;top:-34px;font:600 15px 'IBM Plex Mono';letter-spacing:.14em;color:var(--signal)}
+    .s3 .scene-content{align-items:center;gap:72px}.action-copy{width:850px;flex:none}.stop{font-size:310px;color:var(--signal)}.then{font-size:172px;white-space:nowrap}
+    .stop-crop{position:absolute;right:120px;top:150px;width:780px;height:650px;overflow:hidden;border:4px solid var(--signal);background:var(--panel)}
+    .stop-crop img{display:block;width:780px;height:auto;transform:translateY(-36%)}
+    .stop-crop:after{content:'STOP CONTROL';position:absolute;right:18px;bottom:18px;padding:8px 10px;background:var(--canvas);font:600 16px 'IBM Plex Mono';letter-spacing:.14em;color:var(--signal)}
+    .app-icon{position:absolute;right:170px;top:300px;width:390px;height:390px;object-fit:contain}
+    .s4 .scene-content{flex-direction:column;justify-content:center;align-items:center;text-align:center}.lock-icon{width:250px;height:250px;object-fit:contain;margin-bottom:30px}.product{font-size:174px;text-transform:none;line-height:.9}.signature{width:190px;height:auto;object-fit:contain;margin-top:72px}.final-label{margin-top:24px}
+    .grid{position:absolute;inset:0;opacity:.13;background:repeating-linear-gradient(90deg,transparent 0,transparent 139px,var(--muted) 140px,var(--muted) 141px)}
+    .sweep{position:absolute;z-index:20;top:0;left:0;width:100%;height:100%;background:var(--deep-red);pointer-events:none}.sweep:after{content:'';position:absolute;right:0;top:0;width:18px;height:100%;background:var(--signal)}
+  </style>
+</head>
+<body>
+<main data-hf-id="hf-fkn4" id="stage" data-composition-id="release-disk-intro" data-start="0" data-width="1920" data-height="1080" data-duration="10" data-fps="30">
+  <div data-hf-id="hf-aj4f" id="main-clip" class="clip" data-start="0" data-duration="10" data-track-index="0">
+    <div data-hf-id="hf-80b5" class="grid" data-layout-ignore=""></div>
+    <section data-hf-id="hf-zm9k" id="hook-wont-eject" class="scene s1" data-layout-allow-occlusion=""><div data-hf-id="hf-cn5c" class="scene-content"><div data-hf-id="hf-ebsg" class="mono meta">WWT / DISK UTILITY / 01</div><div data-hf-id="hf-a46i" class="rule"></div><h1 data-hf-id="hf-acem" class="wont" data-layout-allow-overflow="">Won't</h1><h1 data-hf-id="hf-k2hm" class="eject" data-layout-allow-overflow="">Eject?</h1></div></section>
+    <section data-hf-id="hf-nlzl" id="build-see-blocking" class="scene s2" data-layout-allow-occlusion=""><div data-hf-id="hf-o0eg" class="scene-content"><div data-hf-id="hf-bdx3" class="copy"><div data-hf-id="hf-eih1" class="mono">Release diagnostics / live proof</div><div data-hf-id="hf-ya9a" class="rule"></div><h2 data-hf-id="hf-33j6"><span data-hf-id="hf-n59h" class="red">See</span> what's<br data-hf-id="hf-x5px">blocking.</h2></div><div data-hf-id="hf-0nwy" class="proof"><img data-hf-id="hf-qi3z" src="assets/release-disk-screenshot.png" alt="ReleaseDisk screenshot"><div data-hf-id="hf-qkzo" class="callout"></div></div></div></section>
+    <section data-hf-id="hf-a3op" id="punch-stop-eject" class="scene s3" data-layout-allow-occlusion=""><div data-hf-id="hf-mthd" class="scene-content"><div data-hf-id="hf-4l5w" class="action-copy"><div data-hf-id="hf-ol9n" class="mono">One process / one action</div><div data-hf-id="hf-yokb" class="rule"></div><h2 data-hf-id="hf-d5q3" class="stop">Stop.</h2><h2 data-hf-id="hf-76fi" class="then">Then eject.</h2></div><div data-hf-id="hf-k6wf" class="stop-crop"><img data-hf-id="hf-hnke" src="assets/release-disk-stop-crop.png" alt="ReleaseDisk Stop control" data-layout-allow-overflow=""></div><img data-hf-id="hf-6wxl" class="app-icon" src="assets/release-disk-icon.png" alt="ReleaseDisk icon"></div></section>
+    <section data-hf-id="hf-56yw" id="resolve-releasedisk" class="scene s4" data-layout-allow-occlusion=""><div data-hf-id="hf-n7se" class="scene-content"><img data-hf-id="hf-oe8i" class="lock-icon" src="assets/release-disk-lockup-icon.png" alt="ReleaseDisk icon"><h2 data-hf-id="hf-wld4" class="product">ReleaseDisk</h2><img data-hf-id="hf-9big" class="signature" src="assets/wwt-logo.png" alt="WWT"><div data-hf-id="hf-wly2" class="mono final-label">Stop the blocker. Release the disk.</div></div></section>
+    <div data-hf-id="hf-l77p" class="sweep" data-layout-ignore="" data-layout-allow-occlusion=""></div>
+  </div>
+</main>
+<script>
+  (()=>{
+    const palette={canvas:'#060608',panel:'#141416',deepRed:'#990011',signal:'#F5000A',text:'#E8E8EC',muted:'#98989E'};
+    void palette;
+    window.__timelines=window.__timelines||{};
+    const tl=gsap.timeline({paused:true});
+    window.__timelines['release-disk-intro']=tl;
+    const scenes=['#hook-wont-eject','#build-see-blocking','#punch-stop-eject','#resolve-releasedisk'];
+    tl.set('.sweep',{xPercent:-101},0).set(scenes,{autoAlpha:0},0).set(scenes[0],{autoAlpha:1},0)
+      .fromTo('.grid',{opacity:0},{opacity:.13,duration:.45,ease:'sine.out'},.04)
+      .fromTo('.s1 .meta',{x:60,autoAlpha:0},{x:0,autoAlpha:1,duration:.36,ease:'circ.out'},.12)
+      .fromTo('.s1 .rule',{scaleX:0,transformOrigin:'left center'},{scaleX:1,duration:.18,ease:'expo.out'},.06)
+      .fromTo('.wont',{x:-170,autoAlpha:0},{x:0,autoAlpha:1,duration:.42,ease:'power4.out'},.08)
+      .fromTo('.eject',{x:-230,scale:1.12,autoAlpha:0},{x:0,scale:1,autoAlpha:1,duration:.52,ease:'power4.out'},.22);
+    function sweep(at,previous,next){tl.fromTo('.sweep',{xPercent:-101},{xPercent:0,duration:.14,ease:'power4.in',immediateRender:false},at-.14).set(previous,{autoAlpha:0},at).set(next,{autoAlpha:1},at).to('.sweep',{xPercent:101,duration:.14,ease:'power4.out'},at).set('.sweep',{xPercent:-101},at+.15)}
+    sweep(2.1,scenes[0],scenes[1]);
+    tl.fromTo('.s2 .copy',{x:-110,autoAlpha:0},{x:0,autoAlpha:1,duration:.5,ease:'power4.out'},2.12).fromTo('.proof img',{scale:.92},{scale:1,duration:2.5,ease:'sine.inOut'},2.2).fromTo('.callout',{scaleX:0,transformOrigin:'left center',autoAlpha:0},{scaleX:1,autoAlpha:1,duration:.35,ease:'power4.out'},3.28);
+    sweep(5.0,scenes[1],scenes[2]);
+    tl.fromTo('.s3 .mono',{x:-54,autoAlpha:0},{x:0,autoAlpha:1,duration:.32,ease:'circ.out'},5.04).fromTo('.s3 .rule',{scaleX:0,transformOrigin:'left center'},{scaleX:1,duration:.2,ease:'expo.out'},5.12).fromTo('.stop',{x:-160,autoAlpha:0},{x:0,autoAlpha:1,duration:.42,ease:'power4.out'},5.04).fromTo('.stop-crop',{x:140,autoAlpha:0},{x:0,autoAlpha:1,duration:.5,ease:'expo.out'},5.05).fromTo('.then',{x:-130,autoAlpha:0},{x:0,autoAlpha:1,duration:.45,ease:'power4.out'},5.72).fromTo('.app-icon',{y:110,autoAlpha:0},{y:0,autoAlpha:1,duration:.56,ease:'expo.out'},6.1).to('.stop-crop',{clipPath:'inset(0 100% 0 0)',duration:.3,ease:'power4.inOut'},6.02);
+    sweep(7.5,scenes[2],scenes[3]);
+    tl.fromTo('.lock-icon',{y:70,scale:.88,autoAlpha:0},{y:0,scale:1,autoAlpha:1,duration:.55,ease:'expo.out'},7.54).fromTo('.product',{y:55,autoAlpha:0},{y:0,autoAlpha:1,duration:.5,ease:'power4.out'},7.72).fromTo('.signature,.final-label',{y:28,autoAlpha:0},{y:0,autoAlpha:1,duration:.45,stagger:.08,ease:'power4.out'},8.08).fromTo('.grid',{x:0},{x:14,duration:2.5,ease:'sine.inOut'},7.5);
+    tl.fromTo(".proof", { x: 140 }, { x: 0, duration: 0.54, ease: "expo.out" }, 2.14);
+    tl.fromTo(".proof", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.54, ease: "expo.out" }, 2.14);
+    tl.seek(0);
+  })();
+</script>
+</body>
+</html>
