@@ -18,11 +18,74 @@ stage_app="$stage_dir/ReleaseDisk.app"
 iconset_dir="$stage_dir/ReleaseDisk.iconset"
 icon_master="$project_root/Resources/ReleaseDiskIcon.png"
 app_resources="$project_root/Resources/AppBundle"
+entitlements="$project_root/Resources/ReleaseDisk.entitlements"
+default_developer_id='Developer ID Application: Leung Ka Po (DG5D2F93WX)'
 
 cleanup() {
   rm -rf "$stage_dir"
 }
 trap cleanup EXIT
+
+resolve_signing_identity() {
+  if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+    print -- "$CODESIGN_IDENTITY"
+    return
+  fi
+
+  if [[ "$configuration" == "debug" ]]; then
+    print -- "-"
+    return
+  fi
+
+  if security find-identity -v -p codesigning 2>/dev/null \
+    | grep -F "$default_developer_id" >/dev/null; then
+    print -- "$default_developer_id"
+    return
+  fi
+
+  local discovered
+  discovered="$(
+    security find-identity -v -p codesigning 2>/dev/null \
+      | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' \
+      | head -n 1
+  )"
+  if [[ -n "$discovered" ]]; then
+    print -- "$discovered"
+    return
+  fi
+
+  print -u2 "No Developer ID Application identity found."
+  print -u2 "Install your Apple Developer certificate, or set CODESIGN_IDENTITY."
+  print -u2 "Falling back to ad-hoc signing for this local build."
+  print -- "-"
+}
+
+sign_app() {
+  local app="$1"
+  local identity="$2"
+  local binary="$app/Contents/MacOS/ReleaseDisk"
+
+  if [[ "$identity" == "-" ]]; then
+    codesign --force --deep --sign - "$app"
+  else
+    codesign \
+      --force \
+      --options runtime \
+      --timestamp \
+      --entitlements "$entitlements" \
+      --sign "$identity" \
+      "$binary"
+    codesign \
+      --force \
+      --options runtime \
+      --timestamp \
+      --entitlements "$entitlements" \
+      --sign "$identity" \
+      "$app"
+  fi
+
+  codesign --verify --deep --strict --verbose=2 "$app"
+}
 
 swift build \
   --package-path "$project_root" \
@@ -68,11 +131,14 @@ iconutil \
   -o "$stage_app/Contents/Resources/ReleaseDisk.icns"
 
 plutil -lint "$stage_app/Contents/Info.plist" >/dev/null
-codesign --force --deep --sign - "$stage_app"
-codesign --verify --deep --strict --verbose=2 "$stage_app"
+plutil -lint "$entitlements" >/dev/null
+
+signing_identity="$(resolve_signing_identity)"
+sign_app "$stage_app" "$signing_identity"
 
 mkdir -p "$dist_dir"
 rm -rf "$app_bundle"
 ditto "$stage_app" "$app_bundle"
 
+print "Signed with: $signing_identity"
 print "$app_bundle"

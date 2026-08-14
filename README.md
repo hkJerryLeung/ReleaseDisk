@@ -6,7 +6,7 @@ ReleaseDisk is a native macOS menu-bar utility that shows which processes are ke
 
 [Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
 
-> The source code is public under the MIT License. The current binary is an Apple Silicon preview (v0.3.5): ad-hoc signed and not Apple-notarized.
+> The source code is public under the MIT License. The current binary is an Apple Silicon release (v0.3.5): Developer ID signed and Apple-notarized.
 
 ## Why it exists
 
@@ -51,9 +51,7 @@ The release archive requires:
 
 Download [ReleaseDisk-v0.3.5.dmg](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg), open it, and drag `ReleaseDisk.app` to `/Applications`.
 
-Because the preview is not Apple-notarized, macOS may block the first launch. Right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security** after reviewing this repository and the release checksum.
-
-ReleaseDisk appears in the menu bar and does not add a Dock icon.
+ReleaseDisk appears in the menu bar and does not add a Dock icon. Gatekeeper should accept the notarized Developer ID build.
 
 ## Build from source
 
@@ -80,7 +78,7 @@ The app bundle is written to `dist/ReleaseDisk.app`.
 - Local process inspection through `/usr/sbin/lsof`
 - No administrator, root, or Accessibility permission
 - No `killall`, `pkill`, name-based termination, or force eject
-- Ad-hoc code signing in the current public build
+- Developer ID code signing, Hardened Runtime, and Apple notarization in the current public build
 
 ## Privacy
 

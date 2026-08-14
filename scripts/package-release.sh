@@ -17,6 +17,8 @@ zip_path="$dist_dir/$zip_name"
 dmg_path="$dist_dir/$dmg_name"
 sums_path="$dist_dir/SHA256SUMS"
 stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/releasedisk-dmg.XXXXXX")"
+# Optional: xcrun notarytool store-credentials "ReleaseDisk" ...
+notary_profile="${NOTARY_PROFILE:-ReleaseDisk}"
 
 cleanup() {
   rm -rf "$stage_dir"
@@ -42,6 +44,38 @@ hdiutil create \
   -format UDZO \
   "$dmg_path" \
   >/dev/null
+
+notarize_if_possible() {
+  if ! xcrun notarytool history --keychain-profile "$notary_profile" >/dev/null 2>&1; then
+    print -u2 "Notarization skipped: no keychain profile named \"$notary_profile\"."
+    print -u2 "Store credentials once, then re-run package-release.sh:"
+    print -u2 "  xcrun notarytool store-credentials \"$notary_profile\" \\"
+    print -u2 "    --apple-id \"YOUR_APPLE_ID\" \\"
+    print -u2 "    --team-id \"DG5D2F93WX\" \\"
+    print -u2 "    --password \"app-specific-password\""
+    return 0
+  fi
+
+  print "Submitting $dmg_name for notarization…"
+  xcrun notarytool submit "$dmg_path" \
+    --keychain-profile "$notary_profile" \
+    --wait
+
+  xcrun stapler staple "$dmg_path"
+  xcrun stapler staple "$app_bundle"
+
+  # Refresh zip so the stapled ticket is included.
+  rm -f "$zip_path"
+  (
+    cd "$dist_dir"
+    ditto -c -k --sequesterRsrc --keepParent "ReleaseDisk.app" "$zip_name"
+  )
+
+  spctl --assess --type open --context context:primary-signature -v "$app_bundle"
+  print "Notarization complete and stapled."
+}
+
+notarize_if_possible
 
 (
   cd "$dist_dir"

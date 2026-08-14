@@ -14,7 +14,8 @@ struct ReleaseDiskApp: App {
                 updater: updater
             )
         } label: {
-            Image(systemName: monitor.menuBarSystemImage)
+            // Menu bar icon stays fixed; never switch to scanning/refresh glyphs.
+            Image(systemName: "externaldrive.badge.exclamationmark")
                 .accessibilityLabel(menuAccessibilityLabel)
         }
         .menuBarExtraStyle(.window)

@@ -7,10 +7,12 @@
 - Shortened Force Quit All to an X icon plus All.
 - Simplified the footer website and Buy Me a Coffee controls to icon-only buttons.
 - Added a DMG release package alongside the existing zip archive.
+- Locked the menu bar icon to the external-drive warning glyph so it no longer switches to a refresh glyph while scanning.
+- Signed release builds with Developer ID Application, Hardened Runtime, and Apple notarization.
 
 ### Distribution status
 
-The v0.3.5 release archive is an Apple Silicon private preview. It is ad-hoc signed and not Apple-notarized.
+The v0.3.5 release archive is an Apple Silicon build. It is Developer ID signed and Apple-notarized.
 
 ## v0.3.4 — 2026-08-04
 
