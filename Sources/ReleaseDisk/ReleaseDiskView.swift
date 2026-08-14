@@ -54,7 +54,9 @@ struct ReleaseDiskView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             monitor.refresh()
-            updater.checkForUpdates()
+            if !AppDistribution.usesAppStoreUpdates {
+                updater.checkForUpdates()
+            }
         }
         .onChange(of: settings.language) { _ in
             monitor.clearTransientMessages()
@@ -360,37 +362,78 @@ private struct VolumeCard: View {
                         )
                     )
 
-                if !eligibleBlockers.isEmpty {
-                    Button {
-                        confirmForceTerminateAll()
-                    } label: {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 6) {
+                if AppDistribution.allowsProcessTermination {
+                    if !eligibleBlockers.isEmpty {
+                        Button {
+                            confirmForceTerminateAll()
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(localizer.string(.forceQuitAll))
+                                        .lineLimit(1)
+                                }
+
                                 Image(systemName: "xmark")
                                     .font(.system(size: 11, weight: .bold))
-                                Text(localizer.string(.forceQuitAll))
-                                    .lineLimit(1)
                             }
-
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .bold))
                         }
+                        .buttonStyle(
+                            WWTButtonStyle(kind: .danger, compact: true)
+                        )
+                        .disabled(hasBusyEligibleBlocker)
+                        .help(
+                            localizer.format(
+                                .forceQuitAllHelp,
+                                eligibleBlockers.count,
+                                inspection.volume.name
+                            )
+                        )
+                        .accessibilityLabel(
+                            localizer.format(
+                                .forceQuitAllAccessibility,
+                                eligibleBlockers.count,
+                                inspection.volume.name
+                            )
+                        )
+                    }
+                } else {
+                    Button {
+                        monitor.revealInFinder(inspection.volume)
+                    } label: {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11, weight: .bold))
                     }
                     .buttonStyle(
-                        WWTButtonStyle(kind: .danger, compact: true)
+                        WWTIconButtonStyle(kind: .neutral)
                     )
-                    .disabled(hasBusyEligibleBlocker)
+                    .help(localizer.string(.revealInFinder))
+                    .accessibilityLabel(
+                        localizer.format(
+                            .revealInFinderAccessibility,
+                            inspection.volume.name
+                        )
+                    )
+
+                    Button {
+                        monitor.eject(inspection.volume)
+                    } label: {
+                        Image(systemName: "eject")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .buttonStyle(
+                        WWTIconButtonStyle(kind: .neutral)
+                    )
                     .help(
                         localizer.format(
-                            .forceQuitAllHelp,
-                            eligibleBlockers.count,
+                            .ejectHelp,
                             inspection.volume.name
                         )
                     )
                     .accessibilityLabel(
                         localizer.format(
-                            .forceQuitAllAccessibility,
-                            eligibleBlockers.count,
+                            .ejectAccessibility,
                             inspection.volume.name
                         )
                     )
@@ -445,6 +488,14 @@ private struct VolumeCard: View {
                     if blocker.id != inspection.blockers.last?.id {
                         sectionDivider
                     }
+                }
+
+                if !AppDistribution.allowsProcessTermination {
+                    Text(localizer.string(.appStoreHint))
+                        .font(.system(size: 11))
+                        .foregroundStyle(WWTTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
                 }
             }
         }
@@ -608,63 +659,74 @@ private struct ProcessRow: View {
 
     @ViewBuilder
     private var trailingControls: some View {
-        if isBusy {
-            ProgressView()
-                .controlSize(.small)
-                .tint(WWTTheme.textPrimary)
-                .frame(width: 68, height: 30)
-        } else {
-            VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 6) {
-                    Button {
-                        onTerminate()
-                    } label: {
-                        Text(localizer.string(.stop))
-                    }
-                    .buttonStyle(
-                        WWTButtonStyle(kind: .outline, compact: true)
-                    )
-                    .help(
-                        localizer.format(
-                            .stopHelp,
-                            blocker.command
+        if AppDistribution.allowsProcessTermination {
+            if isBusy {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(WWTTheme.textPrimary)
+                    .frame(width: 68, height: 30)
+            } else {
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Button {
+                            onTerminate()
+                        } label: {
+                            Text(localizer.string(.stop))
+                        }
+                        .buttonStyle(
+                            WWTButtonStyle(kind: .outline, compact: true)
                         )
-                    )
+                        .help(
+                            localizer.format(
+                                .stopHelp,
+                                blocker.command
+                            )
+                        )
 
-                    Button {
-                        confirmForceTerminate()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
+                        Button {
+                            confirmForceTerminate()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .buttonStyle(
+                            WWTIconButtonStyle(kind: .destructive)
+                        )
+                        .help(
+                            localizer.format(
+                                .forceQuitHelp,
+                                blocker.command
+                            )
+                        )
+                        .accessibilityLabel(
+                            localizer.format(
+                                .forceQuitAccessibility,
+                                blocker.command
+                            )
+                        )
                     }
-                    .buttonStyle(
-                        WWTIconButtonStyle(kind: .destructive)
-                    )
-                    .help(
-                        localizer.format(
-                            .forceQuitHelp,
-                            blocker.command
-                        )
-                    )
-                    .accessibilityLabel(
-                        localizer.format(
-                            .forceQuitAccessibility,
-                            blocker.command
-                        )
-                    )
-                }
 
-                if let classification {
-                    HStack(spacing: 4) {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 9))
-                        Text(classification.localized(using: localizer))
-                            .font(.system(size: 9))
-                            .lineLimit(1)
+                    if let classification {
+                        HStack(spacing: 4) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 9))
+                            Text(classification.localized(using: localizer))
+                                .font(.system(size: 9))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(WWTTheme.textMuted)
                     }
-                    .foregroundStyle(WWTTheme.textMuted)
                 }
             }
+        } else if let classification {
+            HStack(spacing: 4) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 9))
+                Text(classification.localized(using: localizer))
+                    .font(.system(size: 9))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(WWTTheme.textMuted)
         }
     }
 

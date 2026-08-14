@@ -154,6 +154,21 @@ final class DriveMonitor: NSObject, ObservableObject {
         presentedError = nil
     }
 
+    func revealInFinder(_ volume: MountedVolume) {
+        NSWorkspace.shared.activateFileViewerSelecting([
+            URL(fileURLWithPath: volume.mountPath, isDirectory: true)
+        ])
+    }
+
+    func eject(_ volume: MountedVolume) {
+        presentedError = nil
+        if NSWorkspace.shared.unmountAndEjectDevice(atPath: volume.mountPath) {
+            status = .ejected(volume.name)
+        } else {
+            status = .ejectFailed(volume.name)
+        }
+    }
+
     private func terminate(
         _ targets: [BlockingProcess],
         mode: ProcessTerminationMode,
@@ -172,6 +187,11 @@ final class DriveMonitor: NSObject, ObservableObject {
             !busyProcessIDs.contains($0.pid)
         }
         guard !uniqueTargets.isEmpty else {
+            return
+        }
+
+        guard AppDistribution.allowsProcessTermination else {
+            status = .noEligible
             return
         }
 

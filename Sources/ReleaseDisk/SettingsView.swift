@@ -29,6 +29,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 languageSection
                 startupSection
+                if AppDistribution.usesAppStoreUpdates {
+                    fullDiskAccessSection
+                }
                 websiteSection
                 updateSection
             }
@@ -40,7 +43,9 @@ struct SettingsView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             settings.refreshOpenAtLoginStatus()
-            updater.checkForUpdates()
+            if !AppDistribution.usesAppStoreUpdates {
+                updater.checkForUpdates()
+            }
         }
     }
 
@@ -162,13 +167,35 @@ struct SettingsView: View {
         }
     }
 
+    private var fullDiskAccessSection: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeading(
+                    localizer.string(.fullDiskAccessTitle),
+                    detail: localizer.string(.fullDiskAccessDescription)
+                )
+
+                Button {
+                    AppDistribution.openFullDiskAccessSettings()
+                } label: {
+                    Text(localizer.string(.openFullDiskAccess))
+                }
+                .buttonStyle(
+                    WWTButtonStyle(kind: .outline, compact: true)
+                )
+            }
+        }
+    }
+
     private var updateSection: some View {
         settingsCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
                     sectionHeading(
                         localizer.string(.updateTitle),
-                        detail: localizer.string(.updateDescription)
+                        detail: AppDistribution.usesAppStoreUpdates
+                            ? localizer.string(.updateAppStoreDescription)
+                            : localizer.string(.updateDescription)
                     )
 
                     Spacer(minLength: 8)
@@ -183,36 +210,38 @@ struct SettingsView: View {
                     .foregroundStyle(WWTTheme.textMuted)
                 }
 
-                Text(updateStatusText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(
-                        updater.isUpdateAvailable
-                            ? WWTTheme.accentSecondary
-                            : WWTTheme.textSecondary
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
+                if !AppDistribution.usesAppStoreUpdates {
+                    Text(updateStatusText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(
+                            updater.isUpdateAvailable
+                                ? WWTTheme.accentSecondary
+                                : WWTTheme.textSecondary
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Button {
-                    updater.primaryAction()
-                } label: {
-                    HStack(spacing: 7) {
-                        if updater.isBusy {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(WWTTheme.textPrimary)
+                    Button {
+                        updater.primaryAction()
+                    } label: {
+                        HStack(spacing: 7) {
+                            if updater.isBusy {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(WWTTheme.textPrimary)
+                            }
+                            Text(updateActionTitle)
                         }
-                        Text(updateActionTitle)
                     }
-                }
-                .buttonStyle(
-                    WWTButtonStyle(
-                        kind: updater.isUpdateAvailable
-                            ? .danger
-                            : .outline,
-                        compact: true
+                    .buttonStyle(
+                        WWTButtonStyle(
+                            kind: updater.isUpdateAvailable
+                                ? .danger
+                                : .outline,
+                            compact: true
+                        )
                     )
-                )
-                .disabled(updater.isBusy)
+                    .disabled(updater.isBusy)
+                }
             }
         }
     }

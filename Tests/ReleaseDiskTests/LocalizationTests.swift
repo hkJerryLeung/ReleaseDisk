@@ -55,6 +55,16 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    func testAppDistributionDirectBuildAllowsTermination() {
+        #if APP_STORE
+        XCTAssertFalse(AppDistribution.allowsProcessTermination)
+        XCTAssertTrue(AppDistribution.usesAppStoreUpdates)
+        #else
+        XCTAssertTrue(AppDistribution.allowsProcessTermination)
+        XCTAssertFalse(AppDistribution.usesAppStoreUpdates)
+        #endif
+    }
+
     func testBrandAssetsAndWebsiteURLAreValid() {
         let logoURL = appBundleResources
             .appendingPathComponent("WWTLogo.png")

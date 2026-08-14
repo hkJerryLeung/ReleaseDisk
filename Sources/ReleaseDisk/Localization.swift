@@ -156,6 +156,18 @@ enum L10nKey: String, CaseIterable, Sendable {
     case errorReadFailed = "error.read_failed"
     case errorOutputTooLarge = "error.output_too_large"
     case errorIncompleteScan = "error.incomplete_scan"
+    case revealInFinder = "action.reveal_in_finder"
+    case revealInFinderAccessibility = "accessibility.reveal_in_finder"
+    case eject = "action.eject"
+    case ejectHelp = "action.eject_help"
+    case ejectAccessibility = "accessibility.eject"
+    case statusEjected = "status.ejected"
+    case statusEjectFailed = "status.eject_failed"
+    case appStoreHint = "volume.app_store_hint"
+    case updateAppStoreDescription = "settings.update.app_store.description"
+    case fullDiskAccessTitle = "settings.full_disk_access.title"
+    case fullDiskAccessDescription = "settings.full_disk_access.description"
+    case openFullDiskAccess = "action.open_full_disk_access"
 }
 
 struct Localizer {
@@ -348,6 +360,10 @@ extension MonitorStatus {
                 succeeded,
                 failureNames
             )
+        case .ejected(let name):
+            return localizer.format(.statusEjected, name)
+        case .ejectFailed(let name):
+            return localizer.format(.statusEjectFailed, name)
         }
     }
 }

@@ -61,6 +61,10 @@ final class AppUpdater: ObservableObject {
     }
 
     func checkForUpdates(force: Bool = false) {
+        if AppDistribution.usesAppStoreUpdates {
+            return
+        }
+
         if isBusy {
             return
         }

@@ -107,3 +107,15 @@
 "error.read_failed" = "无法完整读取扫描结果。";
 "error.output_too_large" = "扫描结果过大，为避免误判已停止处理。";
 "error.incomplete_scan" = "扫描未完整完成，部分结果已被丢弃。";
+"action.reveal_in_finder" = "在 Finder 中显示";
+"accessibility.reveal_in_finder" = "在 Finder 中显示“%@”";
+"action.eject" = "推出";
+"action.eject_help" = "尝试推出“%@”";
+"accessibility.eject" = "推出“%@”";
+"status.ejected" = "已请求推出“%@”。";
+"status.eject_failed" = "无法推出“%@”。请先退出列出的应用，再在 Finder 中推出。";
+"volume.app_store_hint" = "请自行退出这些应用，再在 Finder 中推出磁盘。Mac App Store 版本不会代你停止进程。";
+"settings.update.app_store.description" = "Mac App Store 版本通过 App Store 更新。";
+"settings.full_disk_access.title" = "完全磁盘访问权限";
+"settings.full_disk_access.description" = "如果扫描结果不完整，请在“系统设置 → 隐私与安全性”中允许 ReleaseDisk 完全磁盘访问权限，以便查看哪些应用正在占用外置磁盘。";
+"action.open_full_disk_access" = "打开完全磁盘访问权限设置";

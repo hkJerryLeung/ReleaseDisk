@@ -99,7 +99,9 @@ struct WWTVersionButton: View {
 
     var body: some View {
         Button {
-            updater.primaryAction()
+            if !AppDistribution.usesAppStoreUpdates {
+                updater.primaryAction()
+            }
         } label: {
             HStack(spacing: 7) {
                 ZStack {
@@ -132,7 +134,7 @@ struct WWTVersionButton: View {
             .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(WWTButtonStyle(kind: .glass, compact: true))
-        .disabled(updater.isBusy)
+        .disabled(AppDistribution.usesAppStoreUpdates || updater.isBusy)
         .help(helpText)
         .accessibilityLabel(accessibilityText)
     }

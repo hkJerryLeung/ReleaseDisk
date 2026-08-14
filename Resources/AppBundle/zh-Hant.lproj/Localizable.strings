@@ -107,3 +107,15 @@
 "error.read_failed" = "未能完整讀取掃描結果。";
 "error.output_too_large" = "掃描結果過大，為避免誤判已停止處理。";
 "error.incomplete_scan" = "掃描未完整完成，部分結果已被捨棄。";
+"action.reveal_in_finder" = "在 Finder 顯示";
+"accessibility.reveal_in_finder" = "在 Finder 顯示「%@」";
+"action.eject" = "退出";
+"action.eject_help" = "嘗試退出「%@」";
+"accessibility.eject" = "退出「%@」";
+"status.ejected" = "已要求退出「%@」。";
+"status.eject_failed" = "未能退出「%@」。請先關閉列出的程式，再用 Finder 退出。";
+"volume.app_store_hint" = "請自行結束這些程式，再用 Finder 退出磁碟。Mac App Store 版本不會代你停止程序。";
+"settings.update.app_store.description" = "Mac App Store 版本會透過 App Store 更新。";
+"settings.full_disk_access.title" = "完整磁碟取用權";
+"settings.full_disk_access.description" = "若掃描結果不完整，請在「系統設定 → 私隱與保安」允許 ReleaseDisk 完整磁碟取用權，以便查看哪些程式正佔用外置碟。";
+"action.open_full_disk_access" = "開啟完整磁碟取用權設定";

@@ -21,6 +21,12 @@ done
 
 test -f "$app_bundle/Contents/Resources/WWTLogo.png"
 test -f "$app_bundle/Contents/Resources/ReleaseDisk.icns"
+test -f "$app_bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+
+if [[ "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app_bundle/Contents/Info.plist")" != "false" ]]; then
+  print -u2 "ITSAppUsesNonExemptEncryption must be false."
+  exit 1
+fi
 
 if [[ "$(plutil -extract CFBundleDevelopmentRegion raw "$app_bundle/Contents/Info.plist")" != "en" ]]; then
   print -u2 "CFBundleDevelopmentRegion must be en."

@@ -183,6 +183,8 @@ enum MonitorStatus: Sendable {
         succeeded: Int,
         failures: [TerminationOutcome]
     )
+    case ejected(String)
+    case ejectFailed(String)
 }
 
 enum MonitorError: Sendable {

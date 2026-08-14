@@ -107,3 +107,15 @@
 "error.read_failed" = "スキャン結果をすべて読み取れませんでした。";
 "error.output_too_large" = "スキャン結果が大きすぎます。誤った表示を避けるため破棄しました。";
 "error.incomplete_scan" = "スキャンが完了しませんでした。部分的な結果は破棄しました。";
+"action.reveal_in_finder" = "Finder で表示";
+"accessibility.reveal_in_finder" = "Finder で「%@」を表示";
+"action.eject" = "取り出す";
+"action.eject_help" = "「%@」の取り出しを試す";
+"accessibility.eject" = "「%@」を取り出す";
+"status.ejected" = "「%@」の取り出しを要求しました。";
+"status.eject_failed" = "「%@」を取り出せませんでした。表示中のアプリを終了してから Finder で取り出してください。";
+"volume.app_store_hint" = "これらのアプリを自分で終了してから、Finder でドライブを取り出してください。Mac App Store 版はプロセスを停止しません。";
+"settings.update.app_store.description" = "Mac App Store 版は App Store からアップデートされます。";
+"settings.full_disk_access.title" = "フルディスクアクセス";
+"settings.full_disk_access.description" = "スキャン結果が不完全な場合は、「システム設定 → プライバシーとセキュリティ」で ReleaseDisk にフルディスクアクセスを許可し、外付けドライブを使用中のアプリを確認できるようにしてください。";
+"action.open_full_disk_access" = "フルディスクアクセス設定を開く";

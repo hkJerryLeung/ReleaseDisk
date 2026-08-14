@@ -107,3 +107,15 @@
 "error.read_failed" = "Couldn’t read the complete scan result.";
 "error.output_too_large" = "The scan result was too large. It was discarded to avoid an incorrect report.";
 "error.incomplete_scan" = "The scan did not finish. Partial results were discarded.";
+"action.reveal_in_finder" = "Show in Finder";
+"accessibility.reveal_in_finder" = "Show %@ in Finder";
+"action.eject" = "Eject";
+"action.eject_help" = "Try to eject %@";
+"accessibility.eject" = "Eject %@";
+"status.ejected" = "Asked macOS to eject %@.";
+"status.eject_failed" = "Couldn’t eject %@. Quit the apps listed here, then eject in Finder.";
+"volume.app_store_hint" = "Quit these apps yourself, then eject the drive in Finder. The Mac App Store edition does not stop processes for you.";
+"settings.update.app_store.description" = "This Mac App Store edition receives updates from the App Store.";
+"settings.full_disk_access.title" = "Full Disk Access";
+"settings.full_disk_access.description" = "If scans look incomplete, allow Full Disk Access for ReleaseDisk in System Settings → Privacy & Security so it can see which apps are using an external drive.";
+"action.open_full_disk_access" = "Open Full Disk Access Settings";

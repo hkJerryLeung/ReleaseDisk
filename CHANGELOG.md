@@ -9,10 +9,11 @@
 - Added a DMG release package alongside the existing zip archive.
 - Locked the menu bar icon to the external-drive warning glyph so it no longer switches to a refresh glyph while scanning.
 - Signed release builds with Developer ID Application, Hardened Runtime, and Apple notarization.
+- Added a Mac App Store inspect-only build that lists blockers and can eject a drive, but does not stop processes.
 
 ### Distribution status
 
-The v0.3.5 release archive is an Apple Silicon build. It is Developer ID signed and Apple-notarized.
+The v0.3.5 GitHub archive is an Apple Silicon build. It is Developer ID signed and Apple-notarized. The Mac App Store edition is a separate sandboxed build.
 
 ## v0.3.4 — 2026-08-04
 

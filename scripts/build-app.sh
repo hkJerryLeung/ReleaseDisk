@@ -5,21 +5,36 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 project_root="$(cd "$script_dir/.." && pwd)"
 configuration="${1:-release}"
+distribution="${2:-direct}"
 
 if [[ "$configuration" != "release" && "$configuration" != "debug" ]]; then
-  print -u2 "Usage: $0 [release|debug]"
+  print -u2 "Usage: $0 [release|debug] [direct|mas]"
+  exit 2
+fi
+
+if [[ "$distribution" != "direct" && "$distribution" != "mas" ]]; then
+  print -u2 "Usage: $0 [release|debug] [direct|mas]"
   exit 2
 fi
 
 dist_dir="$project_root/dist"
+if [[ "$distribution" == "mas" ]]; then
+  dist_dir="$project_root/dist/mas"
+fi
 app_bundle="$dist_dir/ReleaseDisk.app"
 stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/releasedisk-build.XXXXXX")"
 stage_app="$stage_dir/ReleaseDisk.app"
 iconset_dir="$stage_dir/ReleaseDisk.iconset"
 icon_master="$project_root/Resources/ReleaseDiskIcon.png"
 app_resources="$project_root/Resources/AppBundle"
-entitlements="$project_root/Resources/ReleaseDisk.entitlements"
+privacy_manifest="$project_root/Resources/PrivacyInfo.xcprivacy"
+if [[ "$distribution" == "mas" ]]; then
+  entitlements="$project_root/Resources/ReleaseDisk.mas.entitlements"
+else
+  entitlements="$project_root/Resources/ReleaseDisk.entitlements"
+fi
 default_developer_id='Developer ID Application: Leung Ka Po (DG5D2F93WX)'
+provisioning_profile="${MAS_PROVISIONING_PROFILE:-$project_root/Resources/ReleaseDisk.mas.provisionprofile}"
 
 cleanup() {
   rm -rf "$stage_dir"
@@ -32,9 +47,54 @@ resolve_signing_identity() {
     return
   fi
 
-  if [[ "$configuration" == "debug" ]]; then
+  if [[ "$configuration" == "debug" && "$distribution" != "mas" ]]; then
     print -- "-"
     return
+  fi
+
+  if [[ "$distribution" == "mas" ]]; then
+    if [[ -n "${MAS_CODESIGN_IDENTITY:-}" ]]; then
+      print -- "$MAS_CODESIGN_IDENTITY"
+      return
+    fi
+
+    local mas_identity
+    mas_identity="$(
+      security find-identity -v -p codesigning 2>/dev/null \
+        | sed -n 's/.*"\(Apple Distribution: .*\)".*/\1/p' \
+        | head -n 1
+    )"
+    if [[ -z "$mas_identity" ]]; then
+      mas_identity="$(
+        security find-identity -v -p codesigning 2>/dev/null \
+          | sed -n 's/.*"\(3rd Party Mac Developer Application: .*\)".*/\1/p' \
+          | head -n 1
+      )"
+    fi
+    if [[ -n "$mas_identity" ]]; then
+      print -- "$mas_identity"
+      return
+    fi
+
+    mas_identity="$(
+      security find-identity -v -p codesigning 2>/dev/null \
+        | sed -n 's/.*"\(Apple Development: .*\)".*/\1/p' \
+        | head -n 1
+    )"
+    if [[ -n "$mas_identity" ]]; then
+      print -u2 "No Mac App Store distribution identity found; using Apple Development for a local MAS test build."
+      print -u2 "This build cannot be uploaded to App Store Connect."
+      print -- "$mas_identity"
+      return
+    fi
+
+    print -u2 "No Mac App Store distribution identity found."
+    print -u2 "Create an Apple Distribution certificate, or set MAS_CODESIGN_IDENTITY."
+    if [[ "$configuration" == "debug" ]]; then
+      print -- "-"
+      return
+    fi
+    exit 1
   fi
 
   if security find-identity -v -p codesigning 2>/dev/null \
@@ -87,14 +147,17 @@ sign_app() {
   codesign --verify --deep --strict --verbose=2 "$app"
 }
 
-swift build \
-  --package-path "$project_root" \
+swift_build_args=(
+  --package-path "$project_root"
   --configuration "$configuration"
+)
+if [[ "$distribution" == "mas" ]]; then
+  swift_build_args+=(-Xswiftc -DAPP_STORE)
+fi
 
-binary_dir="$(swift build \
-  --package-path "$project_root" \
-  --configuration "$configuration" \
-  --show-bin-path)"
+swift build "${swift_build_args[@]}"
+
+binary_dir="$(swift build "${swift_build_args[@]}" --show-bin-path)"
 
 mkdir -p "$stage_app/Contents/MacOS"
 mkdir -p "$stage_app/Contents/Resources"
@@ -102,6 +165,10 @@ mkdir -p "$stage_app/Contents/Resources"
 install -m 755 "$binary_dir/ReleaseDisk" "$stage_app/Contents/MacOS/ReleaseDisk"
 install -m 644 "$project_root/Resources/Info.plist" "$stage_app/Contents/Info.plist"
 ditto "$app_resources" "$stage_app/Contents/Resources"
+install -m 644 "$privacy_manifest" "$stage_app/Contents/Resources/PrivacyInfo.xcprivacy"
+if [[ "$distribution" == "mas" && -f "$provisioning_profile" ]]; then
+  install -m 644 "$provisioning_profile" "$stage_app/Contents/embedded.provisionprofile"
+fi
 
 mkdir -p "$iconset_dir"
 for specification in \
@@ -140,5 +207,6 @@ mkdir -p "$dist_dir"
 rm -rf "$app_bundle"
 ditto "$stage_app" "$app_bundle"
 
+print "Distribution: $distribution"
 print "Signed with: $signing_identity"
 print "$app_bundle"

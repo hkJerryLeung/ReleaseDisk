@@ -69,7 +69,16 @@ To build the app without running the full verification suite:
 ./scripts/build-app.sh release
 ```
 
-The app bundle is written to `dist/ReleaseDisk.app`.
+To build the Mac App Store inspect-only edition:
+
+```bash
+./scripts/build-app.sh release mas
+./scripts/package-mas.sh
+```
+
+That build is sandboxed: it lists blockers and can try to eject a drive, but it does not Stop or Force Quit processes. Updates come from the App Store.
+
+Direct builds write `dist/ReleaseDisk.app`. Mac App Store builds write `dist/mas/ReleaseDisk.app`.
 
 ## Technical notes
 
@@ -79,6 +88,7 @@ The app bundle is written to `dist/ReleaseDisk.app`.
 - No administrator, root, or Accessibility permission
 - No `killall`, `pkill`, name-based termination, or force eject
 - Developer ID code signing, Hardened Runtime, and Apple notarization in the current public build
+- Optional Mac App Store build (`./scripts/build-app.sh release mas`) with App Sandbox and no process termination
 
 ## Privacy
 
