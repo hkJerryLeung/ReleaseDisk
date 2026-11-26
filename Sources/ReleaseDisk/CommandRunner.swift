@@ -116,39 +116,26 @@ struct CommandRunner: Sendable {
             throw CommandRunnerError.launchFailed(error.localizedDescription)
         }
 
-        readerGroup.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                while let chunk = try outputPipe.fileHandleForReading.read(
-                    upToCount: 64 * 1_024
-                ), !chunk.isEmpty {
-                    outputCollector.consume(chunk)
-                }
-            } catch {
-                outputCollector.markReadFailed()
-            }
-            readerGroup.leave()
-        }
-
-        readerGroup.enter()
-        DispatchQueue.global(qos: .utility).async {
-            do {
-                while let chunk = try errorPipe.fileHandleForReading.read(
-                    upToCount: 16 * 1_024
-                ), !chunk.isEmpty {
-                    errorCollector.consume(chunk)
-                }
-            } catch {
-                errorCollector.markReadFailed()
-            }
-            readerGroup.leave()
-        }
-
-        let waitResult = terminationSemaphore.wait(
-            timeout: .now() + timeout
+        let deadline = DispatchTime.now() + timeout
+        let executableName = URL(fileURLWithPath: executable).lastPathComponent
+        let outputReader = read(
+            outputPipe.fileHandleForReading,
+            into: outputCollector,
+            group: readerGroup
         )
+        let errorReader = read(
+            errorPipe.fileHandleForReading,
+            into: errorCollector,
+            group: readerGroup
+        )
+        defer {
+            outputReader.cancel()
+            errorReader.cancel()
+        }
 
-        if waitResult == .timedOut {
+        if terminationSemaphore.wait(timeout: deadline) == .timedOut {
+            outputReader.cancel()
+            errorReader.cancel()
             process.terminate()
 
             if terminationSemaphore.wait(timeout: .now() + 1) == .timedOut {
@@ -156,13 +143,21 @@ struct CommandRunner: Sendable {
                 _ = terminationSemaphore.wait(timeout: .now() + 1)
             }
 
-            readerGroup.wait()
-            throw CommandRunnerError.timedOut(
-                URL(fileURLWithPath: executable).lastPathComponent
-            )
+            throw CommandRunnerError.timedOut(executableName)
         }
 
-        readerGroup.wait()
+        // A child of the tool can keep a pipe open after the tool has exited.
+        guard readerGroup.wait(timeout: deadline) == .success else {
+            throw CommandRunnerError.timedOut(executableName)
+        }
+
+        guard process.terminationReason == .exit else {
+            throw CommandRunnerError.failed(
+                executable: executableName,
+                exitCode: process.terminationStatus,
+                detail: .incompleteScan
+            )
+        }
 
         let outputSnapshot = outputCollector.snapshot()
         let errorSnapshot = errorCollector.snapshot()
@@ -173,7 +168,7 @@ struct CommandRunner: Sendable {
 
         if outputSnapshot.readFailed || errorSnapshot.readFailed {
             throw CommandRunnerError.failed(
-                executable: URL(fileURLWithPath: executable).lastPathComponent,
+                executable: executableName,
                 exitCode: process.terminationStatus,
                 detail: .readFailed
             )
@@ -186,5 +181,37 @@ struct CommandRunner: Sendable {
             outputWasTruncated:
                 outputSnapshot.wasTruncated || errorSnapshot.wasTruncated
         )
+    }
+
+    private func read(
+        _ file: FileHandle,
+        into collector: BoundedDataCollector,
+        group: DispatchGroup
+    ) -> DispatchSourceRead {
+        let descriptor = file.fileDescriptor
+        let source = DispatchSource.makeReadSource(
+            fileDescriptor: descriptor,
+            queue: .global(qos: .utility)
+        )
+
+        group.enter()
+        source.setCancelHandler {
+            try? file.close()
+            group.leave()
+        }
+        source.setEventHandler { [weak source] in
+            var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
+            let count = Darwin.read(descriptor, &buffer, buffer.count)
+            if count > 0 {
+                collector.consume(Data(buffer.prefix(count)))
+            } else if count == 0 {
+                source?.cancel()
+            } else if errno != EINTR {
+                collector.markReadFailed()
+                source?.cancel()
+            }
+        }
+        source.resume()
+        return source
     }
 }

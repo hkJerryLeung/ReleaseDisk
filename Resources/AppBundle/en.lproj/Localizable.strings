@@ -1,4 +1,3 @@
-"app.section_label" = "DISK RELEASE UTILITY";
 "app.subtitle" = "Find and stop processes using external drives";
 "action.refresh" = "Scan Again";
 "accessibility.refresh" = "Scan external drives again";
@@ -12,6 +11,10 @@
 "status.last_scan" = "Last scanned %@";
 "action.quit" = "Quit";
 "volume.blockers_count" = "%ld processes detected";
+"accessibility.show_volume_blockers" = "Show processes using %@";
+"accessibility.hide_volume_blockers" = "Hide processes using %@";
+"accessibility.show_volume_details" = "Show details for %@";
+"accessibility.hide_volume_details" = "Hide details for %@";
 "volume.no_user_blockers" = "No user processes detected. Eject the drive in Finder.";
 "volume.external_drive" = "External Drive";
 "process.work_directory" = "Working Folder";

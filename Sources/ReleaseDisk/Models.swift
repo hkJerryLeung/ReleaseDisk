@@ -134,6 +134,7 @@ struct TerminationScope: Equatable, Sendable {
 struct InspectionSnapshot: Sendable {
     let volumes: [VolumeInspection]
     let scannedAt: Date
+    let scanFailures: [DriveScanFailure]
 
     var allBlockers: [BlockingProcess] {
         var byPID: [Int32: BlockingProcess] = [:]
@@ -190,4 +191,18 @@ enum MonitorStatus: Sendable {
 enum MonitorError: Sendable {
     case command(CommandRunnerError)
     case generic(String)
+    case driveScanFailures([DriveScanFailure])
+
+    init(_ error: Error) {
+        if let commandError = error as? CommandRunnerError {
+            self = .command(commandError)
+        } else {
+            self = .generic(error.localizedDescription)
+        }
+    }
+}
+
+struct DriveScanFailure: Sendable {
+    let mount: MountedDisk
+    let cause: MonitorError
 }

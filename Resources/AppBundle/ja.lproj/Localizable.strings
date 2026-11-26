@@ -1,4 +1,3 @@
-"app.section_label" = "DISK RELEASE UTILITY";
 "app.subtitle" = "外付けドライブを使用中のプロセスを確認・終了";
 "action.refresh" = "再スキャン";
 "accessibility.refresh" = "外付けドライブを再スキャン";
@@ -12,6 +11,10 @@
 "status.last_scan" = "最終スキャン：%@";
 "action.quit" = "終了";
 "volume.blockers_count" = "%ld件のプロセスを検出";
+"accessibility.show_volume_blockers" = "%@ を使用中のプロセスを表示";
+"accessibility.hide_volume_blockers" = "%@ を使用中のプロセスを非表示";
+"accessibility.show_volume_details" = "%@ の詳細を表示";
+"accessibility.hide_volume_details" = "%@ の詳細を隠す";
 "volume.no_user_blockers" = "ユーザープロセスは検出されませんでした。Finder でドライブを取り出してください。";
 "volume.external_drive" = "外付けドライブ";
 "process.work_directory" = "作業フォルダ";

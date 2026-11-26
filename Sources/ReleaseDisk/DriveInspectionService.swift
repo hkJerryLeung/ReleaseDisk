@@ -5,18 +5,36 @@ struct DriveInspectionService: Sendable {
     private let lockScanner = LockScanner()
     private let terminator = ProcessTerminator()
 
-    func inspect() throws -> InspectionSnapshot {
-        let volumes = try volumeScanner.scan()
-        let blockers = try lockScanner.scan(volumes: volumes)
+    func inspect(retrying previous: InspectionSnapshot? = nil) throws -> InspectionSnapshot {
+        let mounts = try volumeScanner.mountedDisks()
+        var inspections = previous?.volumes.filter {
+            let volume = $0.volume
+            return mounts.contains {
+                $0.path == volume.mountPath && $0.devicePath == "/dev/\(volume.deviceIdentifier)"
+            }
+        } ?? []
+        var failures: [DriveScanFailure] = []
+        let failedPaths = previous.map { Set($0.scanFailures.map(\.mount.path)) }
 
-        let inspections = volumes.map { volume in
-            VolumeInspection(
-                volume: volume,
-                blockers: blockers.filter { $0.blocks(volume: volume) }
-            )
+        for mount in mounts where failedPaths?.contains(mount.path) ?? true {
+            do {
+                guard let volume = try volumeScanner.inspect(mount) else {
+                    continue
+                }
+                let blockers = try lockScanner.scan(volumes: [volume])
+                inspections.append(VolumeInspection(volume: volume, blockers: blockers))
+            } catch {
+                failures.append(DriveScanFailure(mount: mount, cause: MonitorError(error)))
+            }
         }
 
-        return InspectionSnapshot(volumes: inspections, scannedAt: Date())
+        return InspectionSnapshot(
+            volumes: inspections.sorted {
+                $0.volume.name.localizedCaseInsensitiveCompare($1.volume.name) == .orderedAscending
+            },
+            scannedAt: Date(),
+            scanFailures: failures
+        )
     }
 
     func terminate(
@@ -24,7 +42,10 @@ struct DriveInspectionService: Sendable {
         mode: ProcessTerminationMode = .normal,
         scope: TerminationScope? = nil
     ) throws -> [TerminationOutcome] {
-        let volumes = try volumeScanner.scan()
+        let mounts = try volumeScanner.mountedDisks().filter { mount in
+            scope.map { $0.mountPath == mount.path } ?? true
+        }
+        let volumes = try mounts.compactMap(volumeScanner.inspect)
         let scanVolumes: [MountedVolume]
         let currentVolumeID: String?
 

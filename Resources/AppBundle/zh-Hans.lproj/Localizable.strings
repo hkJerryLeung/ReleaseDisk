@@ -1,4 +1,3 @@
-"app.section_label" = "磁盘释放工具";
 "app.subtitle" = "查找并停止占用外置磁盘的进程";
 "action.refresh" = "重新扫描";
 "accessibility.refresh" = "重新扫描外置磁盘";
@@ -12,6 +11,10 @@
 "status.last_scan" = "上次扫描：%@";
 "action.quit" = "退出";
 "volume.blockers_count" = "检测到 %ld 个进程";
+"accessibility.show_volume_blockers" = "显示正在使用 %@ 的进程";
+"accessibility.hide_volume_blockers" = "隐藏正在使用 %@ 的进程";
+"accessibility.show_volume_details" = "显示 %@ 的详细信息";
+"accessibility.hide_volume_details" = "收起 %@ 的详细信息";
 "volume.no_user_blockers" = "未检测到用户进程，请仍使用“访达”推出磁盘。";
 "volume.external_drive" = "外置磁盘";
 "process.work_directory" = "工作目录";

@@ -47,7 +47,6 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum L10nKey: String, CaseIterable, Sendable {
-    case appSectionLabel = "app.section_label"
     case appSubtitle = "app.subtitle"
     case refresh = "action.refresh"
     case refreshAccessibility = "accessibility.refresh"
@@ -61,6 +60,10 @@ enum L10nKey: String, CaseIterable, Sendable {
     case lastScan = "status.last_scan"
     case quitApp = "action.quit"
     case blockersCount = "volume.blockers_count"
+    case showVolumeBlockers = "accessibility.show_volume_blockers"
+    case hideVolumeBlockers = "accessibility.hide_volume_blockers"
+    case showVolumeDetails = "accessibility.show_volume_details"
+    case hideVolumeDetails = "accessibility.hide_volume_details"
     case noUserBlockers = "volume.no_user_blockers"
     case externalDrive = "volume.external_drive"
     case workDirectory = "process.work_directory"
@@ -375,6 +378,15 @@ extension MonitorError {
             return error.localized(using: localizer)
         case .generic(let message):
             return message
+        case .driveScanFailures(let failures):
+            let visibleNames = failures.prefix(2).map(\.mount.name).joined(separator: ", ")
+            let additionalCount = failures.count - 2
+            let names = additionalCount > 0 ? "\(visibleNames) +\(additionalCount)" : visibleNames
+            let message = failures.count == 1
+                ? failures[0].cause.localized(using: localizer)
+                : localizer.string(.errorIncompleteScan)
+            let summary = message.split(whereSeparator: \.isNewline).first ?? ""
+            return "\(names) — \(summary.prefix(180))"
         }
     }
 }

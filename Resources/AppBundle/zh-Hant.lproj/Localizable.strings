@@ -1,4 +1,3 @@
-"app.section_label" = "磁碟解除工具";
 "app.subtitle" = "找出並停止佔用外置磁碟的程序";
 "action.refresh" = "重新掃描";
 "accessibility.refresh" = "重新掃描外置磁碟";
@@ -12,6 +11,10 @@
 "status.last_scan" = "上次掃描：%@";
 "action.quit" = "結束";
 "volume.blockers_count" = "偵測到 %ld 個程序";
+"accessibility.show_volume_blockers" = "顯示正在使用 %@ 的程序";
+"accessibility.hide_volume_blockers" = "隱藏正在使用 %@ 的程序";
+"accessibility.show_volume_details" = "顯示 %@ 的詳細資料";
+"accessibility.hide_volume_details" = "收起 %@ 的詳細資料";
 "volume.no_user_blockers" = "未偵測到使用者層程序，請再用 Finder 退出磁碟。";
 "volume.external_drive" = "外置磁碟";
 "process.work_directory" = "工作目錄";

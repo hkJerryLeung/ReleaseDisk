@@ -11,9 +11,16 @@ final class DriveMonitor: NSObject, ObservableObject {
     @Published private(set) var presentedError: MonitorError?
 
     private let service = DriveInspectionService()
+    private let scan: @Sendable (InspectionSnapshot?) throws -> InspectionSnapshot
     private let policy = TerminationPolicy()
+    private var scanRequested = false
 
-    override init() {
+    init(
+        scan: @escaping @Sendable (InspectionSnapshot?) throws -> InspectionSnapshot = {
+            try DriveInspectionService().inspect(retrying: $0)
+        }
+    ) {
+        self.scan = scan
         super.init()
 
         let notificationCenter = NSWorkspace.shared.notificationCenter
@@ -45,19 +52,6 @@ final class DriveMonitor: NSObject, ObservableObject {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
-    var menuBarSystemImage: String {
-        if isScanning {
-            return "arrow.triangle.2.circlepath"
-        }
-        if snapshot == nil {
-            return "externaldrive.badge.questionmark"
-        }
-        if totalBlockerCount > 0 {
-            return "externaldrive.badge.exclamationmark"
-        }
-        return "externaldrive.badge.checkmark"
-    }
-
     var totalBlockerCount: Int {
         snapshot?.allBlockers.count ?? 0
     }
@@ -77,31 +71,53 @@ final class DriveMonitor: NSObject, ObservableObject {
     }
 
     @objc
-    private func volumeDidChange(_ notification: Notification) {
-        refresh()
+    nonisolated private func volumeDidChange(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.refresh(queueIfBusy: true)
+        }
     }
 
-    func refresh() {
+    func refresh(queueIfBusy: Bool = false) {
         guard !isScanning else {
+            if queueIfBusy { scanRequested = true }
             return
         }
 
         isScanning = true
         presentedError = nil
 
-        let service = self.service
         Task {
-            do {
-                let newSnapshot = try await Task.detached(priority: .userInitiated) {
-                    try service.inspect()
-                }.value
-
-                snapshot = newSnapshot
-            } catch {
-                presentedError = monitorError(from: error)
+            let partialSnapshot = await inspect()
+            let failed = partialSnapshot?.scanFailures.isEmpty != true
+            if failed && !scanRequested {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !scanRequested {
+                    _ = await inspect(retrying: partialSnapshot)
+                }
             }
 
             isScanning = false
+            if scanRequested {
+                scanRequested = false
+                refresh()
+            }
+        }
+    }
+
+    private func inspect(retrying previous: InspectionSnapshot? = nil) async -> InspectionSnapshot? {
+        let scan = self.scan
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try scan(previous)
+            }.value
+
+            snapshot = result
+            let failures = result.scanFailures
+            presentedError = failures.isEmpty ? nil : .driveScanFailures(failures)
+            return result
+        } catch {
+            presentedError = MonitorError(error)
+            return nil
         }
     }
 
@@ -218,23 +234,16 @@ final class DriveMonitor: NSObject, ObservableObject {
                     failures: failures
                 )
             } catch {
-                presentedError = monitorError(from: error)
+                presentedError = MonitorError(error)
             }
 
             busyProcessIDs.subtract(uniqueTargets.map(\.pid))
 
             try? await Task.sleep(nanoseconds: 800_000_000)
-            refresh()
+            refresh(queueIfBusy: true)
 
             try? await Task.sleep(nanoseconds: 2_200_000_000)
-            refresh()
+            refresh(queueIfBusy: true)
         }
-    }
-
-    private func monitorError(from error: Error) -> MonitorError {
-        if let commandError = error as? CommandRunnerError {
-            return .command(commandError)
-        }
-        return .generic(error.localizedDescription)
     }
 }

@@ -26,7 +26,21 @@ final class UISnapshotTests: XCTestCase {
             resourceRoot: appBundleResources
         )
         let monitor = DriveMonitor()
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let scanDeadline = ContinuousClock.now + .seconds(45)
+        while monitor.isScanning || (monitor.snapshot == nil && monitor.presentedError == nil),
+              ContinuousClock.now < scanDeadline
+        {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        guard !monitor.isScanning, let snapshot = monitor.snapshot,
+              !snapshot.volumes.isEmpty || monitor.presentedError == nil
+        else {
+            let detail = monitor.presentedError?.localized(using: settings.localizer)
+                ?? "The live drive scan did not finish within 45 seconds."
+            XCTFail("Could not capture a live drive snapshot. \(detail)")
+            return
+        }
 
         for language in AppLanguage.allCases {
             settings.language = language
@@ -38,7 +52,7 @@ final class UISnapshotTests: XCTestCase {
                     settings: settings,
                     updater: AppUpdater(currentVersion: "0.3.1")
                 ),
-                size: NSSize(width: 460, height: 760),
+                size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
                 to: URL(
                     fileURLWithPath:
                         "/tmp/ReleaseDisk-main-\(language.rawValue).png"
@@ -58,6 +72,19 @@ final class UISnapshotTests: XCTestCase {
                 )
             )
         }
+
+        settings.language = .english
+        settings.panelWidth = 720
+        settings.panelHeight = 780
+        try render(
+            ReleaseDiskView(
+                monitor: monitor,
+                settings: settings,
+                updater: AppUpdater(currentVersion: "0.3.1")
+            ),
+            size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
+            to: URL(fileURLWithPath: "/tmp/ReleaseDisk-main-expanded-en.png")
+        )
     }
 
     @MainActor

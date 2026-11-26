@@ -36,7 +36,8 @@ struct LockScanner: Sendable {
             }
 
             if output.exitCode != 0 {
-                if output.standardOutput.isEmpty,
+                if output.exitCode == 1,
+                   output.standardOutput.isEmpty,
                    output.standardError.isEmpty
                 {
                     continue

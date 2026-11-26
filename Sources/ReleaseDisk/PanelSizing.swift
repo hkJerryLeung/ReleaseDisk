@@ -35,76 +35,117 @@ enum PanelSizing {
         }
         return clampHeight(stored)
     }
+
+    static func frame(for size: CGSize, anchoredTo originalFrame: CGRect, on screen: CGRect) -> CGRect {
+        let width = min(size.width, screen.width)
+        let left = min(max(originalFrame.minX, screen.minX), screen.maxX - width)
+        let top = min(originalFrame.maxY, screen.maxY)
+        let height = min(size.height, top - screen.minY)
+        return CGRect(x: left, y: top - height, width: width, height: height)
+    }
+
+    static func openingFrame(for size: CGSize, under anchor: CGRect, on screen: CGRect) -> CGRect {
+        let top = min(anchor.minY, screen.maxY) - 4
+        let placement = CGRect(x: anchor.midX - size.width / 2, y: top - size.height,
+                               width: size.width, height: size.height)
+        return frame(for: size, anchoredTo: placement, on: screen)
+    }
 }
 
-/// Bottom-right drag handle for MenuBarExtra panels.
-/// Menu bar windows do not expose a reliable system resize corner,
-/// so size is driven by SwiftUI content bounds and persisted in settings.
-struct PanelResizeGrip: View {
+struct PanelResizeGrip: NSViewRepresentable {
     @Binding var width: CGFloat
     @Binding var height: CGFloat
     let accessibilityLabel: String
 
-    @State private var dragOrigin: CGSize?
-
-    var body: some View {
-        gripMarks
-            .frame(width: 14, height: 14)
-            .padding(10)
-            .contentShape(Rectangle())
-            .onHover { hovering in
-                if hovering {
-                    NSCursor.crosshair.push()
-                } else {
-                    NSCursor.pop()
-                }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged(handleDragChanged)
-                    .onEnded { _ in
-                        dragOrigin = nil
-                    }
-            )
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityAddTraits(.isButton)
-            .help(accessibilityLabel)
+    func makeNSView(context: Context) -> PanelResizeHandle {
+        let view = PanelResizeHandle()
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.growArea)
+        return view
     }
 
-    private var gripMarks: some View {
-        Canvas { context, size in
-            let stroke = WWTTheme.textMuted.opacity(0.85)
-            for index in 0..<3 {
-                let inset = CGFloat(index) * 3.5 + 1.5
-                var path = Path()
-                path.move(
-                    to: CGPoint(x: size.width - inset, y: size.height)
-                )
-                path.addLine(
-                    to: CGPoint(x: size.width, y: size.height - inset)
-                )
-                context.stroke(
-                    path,
-                    with: .color(stroke),
-                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
-                )
-            }
+    func updateNSView(_ view: PanelResizeHandle, context: Context) {
+        view.toolTip = accessibilityLabel
+        view.setAccessibilityLabel(accessibilityLabel)
+        view.saveSize = { size in
+            if width != size.width { width = size.width }
+            if height != size.height { height = size.height }
+        }
+    }
+}
+
+final class PanelResizeHandle: NSView {
+    var saveSize: ((CGSize) -> Void)?
+
+    private struct Drag {
+        let pointer: CGPoint
+        let frame: CGRect
+        let screen: CGRect
+    }
+
+    private var drag: Drag?
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .crosshair)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        beginResize(at: window.convertPoint(toScreen: event.locationInWindow))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window else { return }
+        dragResize(to: window.convertPoint(toScreen: event.locationInWindow))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        endResize()
+    }
+
+    func beginResize(at pointer: CGPoint) {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        drag = Drag(
+            pointer: pointer,
+            frame: window.frame,
+            screen: screen.visibleFrame
+        )
+    }
+
+    func dragResize(to pointer: CGPoint) {
+        guard let window, let drag else { return }
+        // Screen coordinates stay steady as the window and its resize handle move.
+        let size = CGSize(
+            width: PanelSizing.clampWidth(drag.frame.width + pointer.x - drag.pointer.x),
+            height: PanelSizing.clampHeight(drag.frame.height + drag.pointer.y - pointer.y)
+        )
+        let target = PanelSizing.frame(for: size, anchoredTo: drag.frame, on: drag.screen)
+        if window.frame != target {
+            window.setFrame(target, display: true)
         }
     }
 
-    private func handleDragChanged(_ value: DragGesture.Value) {
-        if dragOrigin == nil {
-            dragOrigin = CGSize(width: width, height: height)
+    func endResize() {
+        guard let window, let drag else { return }
+        self.drag = nil
+        let size = window.frame.size
+        if size != drag.frame.size {
+            saveSize?(size)
         }
-        guard let dragOrigin else {
-            return
-        }
+    }
 
-        width = PanelSizing.clampWidth(
-            dragOrigin.width + value.translation.width
-        )
-        height = PanelSizing.clampHeight(
-            dragOrigin.height + value.translation.height
-        )
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(WWTTheme.textMuted.opacity(0.85)).setStroke()
+        let marks = NSBezierPath()
+        marks.lineWidth = 1.4
+        marks.lineCapStyle = .round
+        for index in 0..<3 {
+            let inset = CGFloat(index) * 3.5 + 1.5
+            marks.move(to: CGPoint(x: bounds.maxX - 10 - inset, y: bounds.minY + 10))
+            marks.line(to: CGPoint(x: bounds.maxX - 10, y: bounds.minY + 10 + inset))
+        }
+        marks.stroke()
     }
 }
