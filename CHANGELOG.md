@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.6
+
+- Display external drives in a compact grid that adapts to the panel width.
+- Show each drive’s name, capacity, and scan status. Open a drive card to see its processes and controls.
+- Keep the panel below the menu bar and resize its contents with the window.
+- Stop waiting when a drive scan times out, retain results from other drives, and retry failed drives once.
+- Queue a follow-up scan when a drive changes during a scan.
+
 ## v0.3.5 — 2026-08-12
 
 - Removed the blue focus ring on selected toolbar and action buttons.
