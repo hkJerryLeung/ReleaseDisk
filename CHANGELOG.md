@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.0 — Unreleased
+## v0.4.0 — 2026-12-16
 
 - Filter the resizable drive grid by usage or possible writes. Expand a drive to see its processes, file paths and Finder controls.
 - Offer normal macOS eject in both editions. Recheck the volume identity, warn about possible writes and refresh after each attempt.
