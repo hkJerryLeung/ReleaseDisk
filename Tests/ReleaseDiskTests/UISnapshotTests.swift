@@ -25,6 +25,8 @@ final class UISnapshotTests: XCTestCase {
             defaults: defaults,
             resourceRoot: appBundleResources
         )
+        let updater = try makeUpdater()
+        let start = ContinuousClock.now
         let monitor = DriveMonitor()
         let scanDeadline = ContinuousClock.now + .seconds(45)
         while monitor.isScanning || (monitor.snapshot == nil && monitor.presentedError == nil),
@@ -42,6 +44,13 @@ final class UISnapshotTests: XCTestCase {
             return
         }
 
+        print("Live scan: \(snapshot.volumes.count) drives, \(snapshot.scanFailures.count) failures, \(start.duration(to: .now)).")
+        for inspection in snapshot.volumes {
+            XCTAssertTrue(inspection.volume.mountPath.hasPrefix("/Volumes/"))
+            XCTAssertEqual(inspection.volume.id, inspection.volume.deviceIdentifier)
+            XCTAssertTrue(inspection.blockers.allSatisfy { $0.volumeIDs == [inspection.volume.id] })
+        }
+
         for language in AppLanguage.allCases {
             settings.language = language
             try await Task.sleep(nanoseconds: 200_000_000)
@@ -50,7 +59,7 @@ final class UISnapshotTests: XCTestCase {
                 ReleaseDiskView(
                     monitor: monitor,
                     settings: settings,
-                    updater: AppUpdater(currentVersion: "0.3.1")
+                    updater: updater
                 ),
                 size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
                 to: URL(
@@ -62,10 +71,10 @@ final class UISnapshotTests: XCTestCase {
             try render(
                 SettingsView(
                     settings: settings,
-                    updater: AppUpdater(currentVersion: "0.3.1"),
+                    updater: updater,
                     applicationIcon: snapshotApplicationIcon
                 ),
-                size: NSSize(width: 460, height: 760),
+                size: NSSize(width: 460, height: AppDistribution.usesAppStoreUpdates ? 610 : 438),
                 to: URL(
                     fileURLWithPath:
                         "/tmp/ReleaseDisk-settings-\(language.rawValue).png"
@@ -80,7 +89,7 @@ final class UISnapshotTests: XCTestCase {
             ReleaseDiskView(
                 monitor: monitor,
                 settings: settings,
-                updater: AppUpdater(currentVersion: "0.3.1")
+                updater: updater
             ),
             size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
             to: URL(fileURLWithPath: "/tmp/ReleaseDisk-main-expanded-en.png")
@@ -88,10 +97,87 @@ final class UISnapshotTests: XCTestCase {
     }
 
     @MainActor
+    private func makeUpdater() throws -> AppUpdater {
+        let url = projectRoot.appendingPathComponent("Resources/Info.plist")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let info = try XCTUnwrap(plist as? [String: Any])
+        return AppUpdater(currentVersion: info["CFBundleShortVersionString"] as? String,
+                          currentBuild: info["CFBundleVersion"] as? String)
+    }
+
+    @MainActor
+    func testCompactGridAndDetailsWhenRequested() async throws {
+        guard ProcessInfo.processInfo.environment["RELEASEDISK_CAPTURE_SNAPSHOTS"] == "1" else {
+            throw XCTSkip("UI snapshot capture is opt-in")
+        }
+        let suite = "ReleaseDiskGrid.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults, resourceRoot: appBundleResources)
+        let updater = try makeUpdater()
+        let sample = Self.sampleVolumes()
+        let monitor = DriveMonitor(scan: { _ in
+            InspectionSnapshot(volumes: sample, scannedAt: Date(), scanFailures: [])
+        }, requestEject: { _ in XCTFail("The card should only expand") })
+        let deadline = ContinuousClock.now + .seconds(2)
+        while monitor.snapshot == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(monitor.snapshot?.volumes.count, sample.count)
+        for (language, width, height) in [(AppLanguage.traditionalChinese, 528, 483),
+                                          (.english, 528, 483), (.english, 380, 420), (.japanese, 380, 460),
+                                          (.traditionalChinese, 460, 610)] {
+            settings.language = language
+            let path = "/tmp/ReleaseDisk-grid-\(language.rawValue)-\(width)"
+            let size = CGSize(width: width, height: height)
+            try render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                       size: size, to: URL(fileURLWithPath: path + ".png"))
+            try render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                       size: size, to: URL(fileURLWithPath: path + "-detail.png"),
+                       clicks: [CGPoint(x: 55, y: width == 528 ? 324 : 150)])
+        }
+    }
+
+    func testFiltersCountDrivesAndIncludePotentialWritersInBothViews() {
+        let volumes = Self.sampleVolumes()
+        XCTAssertEqual(volumes.filter(DriveFilter.all.includes).count, 8)
+        XCTAssertEqual(volumes.filter(DriveFilter.busy.includes).map(\.id), ["demo0", "demo2", "demo6"])
+        XCTAssertEqual(volumes.filter(DriveFilter.writing.includes).map(\.id), ["demo0", "demo6"])
+    }
+
+    private static func sampleVolumes() -> [VolumeInspection] {
+        let names = ["Studio SSD", "Archive", "Field Audio", "Backup 01",
+                     "Backup 02", "Projects", "Production Media Library 2026", "Travel"]
+        return names.enumerated().map { index, name in
+            let id = "demo\(index)"
+            let volume = MountedVolume(id: id, name: name, mountPath: "/Volumes/\(name)",
+                                       deviceIdentifier: id, storageKind: index % 2 == 0 ? .solidState : .rotational,
+                                       busProtocol: "USB", filesystem: "apfs", totalSize: 2_000_000_000_000)
+            func process(_ command: String, pid: Int32, file: String, mode: BlockingAccessMode) -> BlockingProcess {
+                let identity = ProcessIdentity(pid: pid, parentPID: 1, userID: getuid(), startSeconds: 1,
+                                               startMicroseconds: 1, executablePath: "/Applications/\(command).app",
+                                               isSystemProcess: false)
+                let handle = BlockingFile(path: "\(volume.mountPath)/\(file)", descriptor: "4", accessMode: mode)
+                return BlockingProcess(pid: pid, command: command, userID: getuid(), files: [handle],
+                                       volumeIDs: [id], identity: identity)
+            }
+            var blockers: [BlockingProcess] = []
+            if index == 0 || index == 6 {
+                blockers.append(process("Audio Editor", pid: 3249, file: "Sessions/Live/Take 03.wav", mode: .readWrite))
+            }
+            if [0, 2, 6].contains(index) {
+                blockers.append(process("Preview", pid: 8812, file: "Artwork/Album cover.png", mode: .read))
+            }
+            return VolumeInspection(volume: volume, blockers: blockers)
+        }
+    }
+
+    @MainActor
     private func render<Content: View>(
         _ content: Content,
         size: NSSize,
-        to outputURL: URL
+        to outputURL: URL,
+        clicks: [CGPoint] = []
     ) throws {
         let root = content
             .frame(
@@ -125,6 +211,18 @@ final class UISnapshotTests: XCTestCase {
             until: Date().addingTimeInterval(0.08)
         )
         hostingView.layoutSubtreeIfNeeded()
+        for point in clicks {
+            let position = CGPoint(x: point.x, y: size.height - point.y)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: position, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ))
+                window.sendEvent(event)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            hostingView.layoutSubtreeIfNeeded()
+        }
         hostingView.displayIfNeeded()
 
         guard let bitmap = hostingView.bitmapImageRepForCachingDisplay(

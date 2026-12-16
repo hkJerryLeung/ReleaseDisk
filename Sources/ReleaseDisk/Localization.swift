@@ -47,6 +47,22 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum L10nKey: String, CaseIterable, Sendable {
+    case filterAll = "filter.all"
+    case filterBusy = "filter.busy"
+    case filterWriting = "filter.writing"
+    case noMatches = "filter.empty"
+    case noHandles = "volume.no_handles"
+    case activeCount = "volume.active_count"
+    case writeCount = "volume.write_count"
+    case ejectConfirmTitle = "alert.eject.title"
+    case ejectConfirmBody = "alert.eject.body"
+    case stopWritingTitle = "alert.stop_writing.title"
+    case stopWritingBody = "alert.stop_writing.body"
+    case copyPath = "action.copy_path"
+    case moreActions = "action.more"
+    case dismiss = "action.dismiss"
+    case localBuild = "settings.local_build"
+    case viewRelease = "settings.view_release"
     case appSubtitle = "app.subtitle"
     case refresh = "action.refresh"
     case refreshAccessibility = "accessibility.refresh"
@@ -57,6 +73,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case noDrivesTitle = "state.no_drives.title"
     case noDrivesDetail = "state.no_drives.detail"
     case stopAll = "action.stop_all"
+    case lastChecked = "update.last_checked"
     case lastScan = "status.last_scan"
     case quitApp = "action.quit"
     case blockersCount = "volume.blockers_count"
@@ -121,6 +138,13 @@ enum L10nKey: String, CaseIterable, Sendable {
     case versionLabel = "settings.version"
     case updateCheck = "action.check_for_updates"
     case updateNow = "action.update_now"
+    case checkFailed = "update.error.check_failed"
+    case downloadFailed = "update.error.download_failed"
+    case invalidRelease = "update.error.invalid_release"
+    case invalidBundle = "update.error.invalid_bundle"
+    case invalidSignature = "update.error.invalid_signature"
+    case installFailed = "update.error.install_failed"
+    case updateAhead = "update.status.ahead"
     case updateUpToDate = "update.status.up_to_date"
     case updateAvailableStatus = "update.status.available"
     case updateChecking = "update.status.checking"
@@ -164,6 +188,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case eject = "action.eject"
     case ejectHelp = "action.eject_help"
     case ejectAccessibility = "accessibility.eject"
+    case statusEjecting = "status.ejecting"
     case statusEjected = "status.ejected"
     case statusEjectFailed = "status.eject_failed"
     case appStoreHint = "volume.app_store_hint"
@@ -345,6 +370,8 @@ extension MonitorStatus {
             return localizer.string(.statusNoEligible)
         case .revalidating:
             return localizer.string(.statusRevalidating)
+        case .terminationFailed(let error):
+            return error.localized(using: localizer)
         case .terminationResults(let succeeded, let failures):
             guard !failures.isEmpty else {
                 return localizer.format(
@@ -363,6 +390,8 @@ extension MonitorStatus {
                 succeeded,
                 failureNames
             )
+        case .ejecting(let name):
+            return localizer.format(.statusEjecting, name)
         case .ejected(let name):
             return localizer.format(.statusEjected, name)
         case .ejectFailed(let name):

@@ -1,5 +1,8 @@
 import Darwin
+import DiskArbitration
 import Foundation
+import IOKit
+import IOKit.storage
 
 struct MountedDisk: Sendable {
     let path: String
@@ -11,8 +14,6 @@ struct MountedDisk: Sendable {
 }
 
 struct VolumeScanner: Sendable {
-    private let runner = CommandRunner()
-
     func mountedDisks() throws -> [MountedDisk] {
         // Read the cached mount table without querying a possibly unresponsive disk.
         var mounts: UnsafeMutablePointer<statfs>?
@@ -38,92 +39,65 @@ struct VolumeScanner: Sendable {
         }
     }
 
-    func inspect(_ disk: MountedDisk) throws -> MountedVolume? {
-        let output = try runner.run(
-            executable: "/usr/sbin/diskutil",
-            arguments: ["info", "-plist", disk.devicePath]
-        )
-
-        guard output.exitCode == 0, !output.outputWasTruncated else {
-            let detail: CommandFailureDetail
-            if output.outputWasTruncated {
-                detail = .outputTooLarge
-            } else {
-                detail = output.standardError.isEmpty
-                    ? .incompleteScan
-                    : .message(output.standardError)
-            }
-            throw CommandRunnerError.failed(
-                executable: "diskutil",
-                exitCode: output.exitCode,
-                detail: detail
-            )
+    func inspect(_ mount: MountedDisk) throws -> MountedVolume? {
+        // Disk Arbitration already has the volume description. Querying diskutil
+        // for each partition can block on an idle external drive spinning up.
+        guard let session = DASessionCreate(nil),
+              let disk = DADiskCreateFromBSDName(nil, session, mount.devicePath),
+              let info = DADiskCopyDescription(disk) as? [String: Any] else {
+            throw POSIXError(.ENODEV)
         }
 
-        let propertyList = try PropertyListSerialization.propertyList(
-            from: output.standardOutput,
-            options: [],
-            format: nil
-        )
+        let bus = info[kDADiskDescriptionDeviceProtocolKey as String] as? String
+        guard (info[kDADiskDescriptionDeviceInternalKey as String] as? Bool) == false,
+              (info[kDADiskDescriptionVolumeNetworkKey as String] as? Bool) != true,
+              bus != "Disk Image", bus != "Virtual Interface" else { return nil }
 
-        guard let info = propertyList as? [String: Any],
-              (info["Internal"] as? Bool) == false,
-              (info["DiskImage"] as? Bool) != true
-        else {
-            return nil
+        guard let url = info[kDADiskDescriptionVolumePathKey as String] as? URL,
+              url.path == mount.path,
+              let id = info[kDADiskDescriptionMediaBSDNameKey as String] as? String,
+              mount.devicePath == "/dev/\(id)" else {
+            // The mount table and Disk Arbitration can differ briefly during a change.
+            throw POSIXError(.ENODEV)
         }
 
-        guard let mountPath = info["MountPoint"] as? String,
-              mountPath == disk.path,
-              let deviceIdentifier = info["DeviceIdentifier"] as? String
-        else {
-            // Disk Arbitration can briefly lag behind the kernel's mount event.
-            throw CommandRunnerError.failed(
-                executable: "diskutil",
-                exitCode: output.exitCode,
-                detail: .incompleteScan
-            )
+        var volumeUUID: String?
+        if let value = info[kDADiskDescriptionVolumeUUIDKey as String] as AnyObject?,
+           CFGetTypeID(value) == CFUUIDGetTypeID() {
+            volumeUUID = CFUUIDCreateString(nil, (value as! CFUUID)) as String
         }
-
-        let name = (info["VolumeName"] as? String)
-            .flatMap { $0.isEmpty ? nil : $0 }
-            ?? disk.name
-
-        let storageKind: StorageKind
-        if let solidState = info["SolidState"] as? Bool {
-            storageKind = solidState ? .solidState : .rotational
-        } else {
-            storageKind = .unknown
-        }
-
+        let name = info[kDADiskDescriptionVolumeNameKey as String] as? String
         return MountedVolume(
-            id: deviceIdentifier,
-            name: name,
-            mountPath: mountPath,
-            deviceIdentifier: deviceIdentifier,
-            storageKind: storageKind,
-            busProtocol: info["BusProtocol"] as? String,
-            filesystem: info["FilesystemType"] as? String,
-            totalSize: Self.int64(from: info["TotalSize"])
+            id: id,
+            name: name.flatMap { $0.isEmpty ? nil : $0 } ?? mount.name,
+            mountPath: mount.path,
+            deviceIdentifier: id,
+            storageKind: Self.storageKind(of: disk),
+            busProtocol: bus,
+            filesystem: info[kDADiskDescriptionVolumeKindKey as String] as? String,
+            totalSize: (info[kDADiskDescriptionMediaSizeKey as String] as? NSNumber)?.int64Value,
+            volumeUUID: volumeUUID
         )
+    }
+
+    private static func storageKind(of disk: DADisk) -> StorageKind {
+        let media = DADiskCopyIOMedia(disk)
+        guard media != IO_OBJECT_NULL else { return .unknown }
+        defer { IOObjectRelease(media) }
+        let characteristics = IORegistryEntrySearchCFProperty(
+            media, kIOServicePlane, kIOPropertyDeviceCharacteristicsKey as CFString, nil,
+            IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+        ) as? [String: Any]
+        switch characteristics?[kIOPropertyMediumTypeKey] as? String {
+        case kIOPropertyMediumTypeSolidStateKey: return .solidState
+        case kIOPropertyMediumTypeRotationalKey: return .rotational
+        default: return .unknown
+        }
     }
 
     private static func mountString<T>(_ storage: T) -> String {
         withUnsafeBytes(of: storage) {
             String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
         }
-    }
-
-    private static func int64(from value: Any?) -> Int64? {
-        if let value = value as? Int64 {
-            return value
-        }
-        if let value = value as? Int {
-            return Int64(value)
-        }
-        if let value = value as? NSNumber {
-            return value.int64Value
-        }
-        return nil
     }
 }

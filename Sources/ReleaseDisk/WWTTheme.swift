@@ -11,8 +11,8 @@ enum WWTTheme {
     static let active = color(51, 51, 58)
 
     static let textPrimary = color(232, 232, 236)
-    static let textSecondary = color(152, 152, 158)
-    static let textMuted = color(96, 96, 104)
+    static let textSecondary = color(173, 173, 182)
+    static let textMuted = color(139, 139, 148)
     static let textDisabled = color(64, 64, 72)
 
     static let accentPrimary = color(153, 0, 17)
@@ -20,8 +20,8 @@ enum WWTTheme {
     static let accentSecondary = color(255, 26, 36)
     static let accentHighlight = color(245, 0, 10)
     static let warning = color(253, 203, 110)
-    static let danger = color(225, 112, 85)
-    static let success = color(0, 184, 148)
+    static let danger = color(253, 135, 110)
+    static let success = color(87, 207, 165)
 
     static let borderSubtle = Color.white.opacity(0.14)
     static let borderDefault = Color.white.opacity(0.18)

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 — Unreleased
+
+- Filter the resizable drive grid by usage or possible writes. Expand a drive to see its processes, file paths and Finder controls.
+- Offer normal macOS eject in both editions. Recheck the volume identity, warn about possible writes and refresh after each attempt.
+- Move bulk force quit into the drive menu. Confirm a normal stop for possible writers and ask before relaunching Finder.
+- Read mounted-drive descriptions from Disk Arbitration and IOKit. Scan up to three drives at a time, retry failed drives once and keep results for other drives.
+- Show the installed version, build number, GitHub version and last successful check in Settings. Reject mismatched ZIPs and invalid signatures. Swap the app bundles atomically and roll back on launch failure.
+- Require a new version, Developer ID signing and successful Apple notarization before packaging a public update.
+
 ## v0.3.5 — 2026-08-12
 
 - Removed the blue focus ring on selected toolbar and action buttons.

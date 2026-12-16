@@ -1,38 +1,50 @@
 import AppKit
 import SwiftUI
 
+enum DriveFilter: CaseIterable {
+    case all, busy, writing
+
+    var title: L10nKey {
+        switch self {
+        case .all: return .filterAll
+        case .busy: return .filterBusy
+        case .writing: return .filterWriting
+        }
+    }
+
+    func includes(_ inspection: VolumeInspection) -> Bool {
+        switch self {
+        case .all: return true
+        case .busy: return !inspection.blockers.isEmpty
+        case .writing: return inspection.blockers.contains(where: \.isWriting)
+        }
+    }
+}
+
 struct ReleaseDiskView: View {
     @ObservedObject var monitor: DriveMonitor
     @ObservedObject var settings: AppSettings
     @ObservedObject var updater: AppUpdater
     var openSettings: () -> Void = {}
     @State private var expandedVolumeIDs = Set<String>()
+    @State private var filter = DriveFilter.all
+    @State private var scrollToVolumeID: String?
 
-    private var localizer: Localizer {
-        settings.localizer
-    }
+    private var localizer: Localizer { settings.localizer }
+    private var volumes: [VolumeInspection] { monitor.snapshot?.volumes ?? [] }
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if !volumes.isEmpty { filters }
             sectionDivider
-
-            if let error = monitor.presentedError {
-                messageBanner(
-                    text: error.localized(using: localizer),
-                    systemImage: "exclamationmark.triangle.fill",
-                    color: WWTTheme.danger
-                )
-            } else if let status = monitor.status {
-                messageBanner(
-                    text: status.localized(using: localizer),
-                    systemImage: "info.circle.fill",
-                    color: WWTTheme.accentSecondary
-                )
+            if let status = monitor.status {
+                statusBanner(status)
             }
-
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let error = monitor.presentedError {
+                messageBanner(error.localized(using: localizer), "exclamationmark.triangle.fill", WWTTheme.warning)
+            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
             sectionDivider
             footer
         }
@@ -40,14 +52,9 @@ struct ReleaseDiskView: View {
         .background(WWTTheme.background)
         .wwtHideFocusRing()
         .overlay(alignment: .bottomTrailing) {
-            PanelResizeGrip(
-                width: $settings.panelWidth,
-                height: $settings.panelHeight,
-                accessibilityLabel: localizer.string(
-                    .resizeWindowAccessibility
-                )
-            )
-            .frame(width: 34, height: 34)
+            PanelResizeGrip(width: $settings.panelWidth, height: $settings.panelHeight,
+                            accessibilityLabel: localizer.string(.resizeWindowAccessibility))
+                .frame(width: 34, height: 34)
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay {
@@ -56,754 +63,371 @@ struct ReleaseDiskView: View {
                 .allowsHitTesting(false)
         }
         .preferredColorScheme(.dark)
-        .onAppear {
-            expandedVolumeIDs.removeAll()
-            monitor.refresh()
-            if !AppDistribution.usesAppStoreUpdates {
-                updater.checkForUpdates()
-            }
+        .onChange(of: volumes.map(\.id)) { ids in
+            expandedVolumeIDs.formIntersection(ids)
+            if ids.isEmpty { filter = .all }
         }
-        .onChange(of: settings.language) { _ in
-            monitor.clearTransientMessages()
-            monitor.refresh()
+        .onChange(of: monitor.ejectingID) { id in
+            if id == nil, case .ejectFailed(let name) = monitor.status,
+               let volume = volumes.first(where: { $0.volume.name == name }) {
+                filter = .all
+                expandedVolumeIDs.insert(volume.id)
+                scrollToVolumeID = volume.id
+            }
         }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            productMark
-
-            Text("ReleaseDisk")
-                .font(.system(size: 18, weight: .bold))
+        HStack(spacing: 8) {
+            Image(systemName: ReleaseDiskApp.menuBarSystemImage)
+                .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(WWTTheme.textPrimary)
-                .fixedSize(horizontal: true, vertical: false)
-
-            Spacer(minLength: 12)
-
-            Button {
-                openSettings()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 14, weight: .medium))
-            }
-            .buttonStyle(WWTIconButtonStyle())
-            .wwtHideFocusRing()
-            .help(localizer.string(.settings))
-            .accessibilityLabel(
-                localizer.string(.settingsAccessibility)
-            )
-
-            Button {
-                monitor.refresh()
-            } label: {
+                .frame(width: 36, height: 36)
+                .background(WWTTheme.accentPrimary, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("ReleaseDisk")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(WWTTheme.textPrimary)
                 if monitor.isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(WWTTheme.accentSecondary)
+                    Text(localizer.string(.scanning))
+                } else if let date = monitor.snapshot?.scannedAt {
+                    Text(localizer.format(.lastScan, localizer.timeString(from: date)))
+                        .monospacedDigit()
+                }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(WWTTheme.textSecondary)
+            .lineLimit(1)
+            Spacer(minLength: 2)
+
+            Button { monitor.refresh() } label: {
+                if monitor.isScanning {
+                    ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .semibold))
                 }
             }
             .buttonStyle(WWTIconButtonStyle())
-            .wwtHideFocusRing()
-            .disabled(monitor.isScanning)
+            .disabled(monitor.isScanning || monitor.ejectingID != nil)
+            .keyboardShortcut("r", modifiers: .command)
             .help(localizer.string(.refresh))
-            .accessibilityLabel(
-                localizer.string(.refreshAccessibility)
-            )
+            .accessibilityLabel(localizer.string(.refreshAccessibility))
 
-            Button {
-                NSApplication.shared.terminate(nil)
-            } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 13, weight: .semibold))
+            Button(action: openSettings) {
+                Image(systemName: "gearshape").font(.system(size: 15, weight: .medium))
             }
             .buttonStyle(WWTIconButtonStyle())
-            .wwtHideFocusRing()
+            .keyboardShortcut(",", modifiers: .command)
+            .help(localizer.string(.settings))
+            .accessibilityLabel(localizer.string(.settingsAccessibility))
+
+            Button { NSApplication.shared.terminate(nil) } label: {
+                Image(systemName: "power").font(.system(size: 13, weight: .semibold))
+            }
+            .buttonStyle(WWTIconButtonStyle())
+            .disabled(updater.status == .installing || monitor.ejectingID != nil)
             .help(localizer.string(.quitApp))
             .accessibilityLabel(localizer.string(.quitApp))
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
     }
 
-    private var productMark: some View {
-        ZStack(alignment: .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(WWTTheme.panel)
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: 10,
-                        style: .continuous
-                    )
-                    .stroke(WWTTheme.borderDefault, lineWidth: 1)
+    private var filters: some View {
+        HStack(spacing: 3) {
+            ForEach(DriveFilter.allCases, id: \.self) { option in
+                let count = volumes.filter(option.includes).count
+                let selected = filter == option
+                Button { filter = option } label: {
+                    HStack(spacing: 6) {
+                        Text(localizer.string(option.title))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Text("\(count)")
+                            .monospacedDigit()
+                            .foregroundStyle(countColor(option, count))
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(selected ? WWTTheme.textPrimary : WWTTheme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 27)
+                    .background(selected ? WWTTheme.active : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
                 }
-
-            Image(systemName: ReleaseDiskApp.menuBarSystemImage)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(WWTTheme.textPrimary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Circle()
-                .fill(productStatusColor)
-                .frame(width: 7, height: 7)
-                .overlay {
-                    Circle()
-                        .stroke(WWTTheme.panel, lineWidth: 2)
-                }
-                .offset(x: -5, y: -5)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
-        .frame(width: 36, height: 36)
+        .padding(3)
+        .background(WWTTheme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
     }
 
-    private var productStatusColor: Color {
-        if monitor.totalBlockerCount > 0 {
-            return WWTTheme.accentPrimary
+    private func countColor(_ option: DriveFilter, _ count: Int) -> Color {
+        guard count > 0 else { return WWTTheme.textMuted }
+        switch option {
+        case .all: return WWTTheme.textPrimary
+        case .busy: return WWTTheme.warning
+        case .writing: return WWTTheme.danger
         }
-        if monitor.snapshot?.scanFailures.isEmpty == true {
-            return WWTTheme.success
-        }
-        return WWTTheme.textMuted
     }
 
     @ViewBuilder
     private var content: some View {
-        if let snapshot = monitor.snapshot, !snapshot.volumes.isEmpty {
-            volumeGrid(snapshot.volumes)
-        } else if monitor.isScanning || (monitor.snapshot == nil && monitor.presentedError == nil) {
-            VStack(spacing: 14) {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(WWTTheme.accentSecondary)
-                Text(localizer.string(.scanning))
-                    .font(.system(size: 13))
-                    .foregroundStyle(WWTTheme.textSecondary)
+        if !volumes.isEmpty {
+            let visible = volumes.filter(filter.includes)
+            if visible.isEmpty {
+                VStack(spacing: 12) {
+                    Text(localizer.string(.noMatches))
+                        .foregroundStyle(WWTTheme.textSecondary)
+                    Button(localizer.string(.filterAll)) { filter = .all }
+                        .buttonStyle(WWTButtonStyle(kind: .outline, compact: true))
+                }
+            } else {
+                volumeGrid(visible)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if monitor.isScanning || (monitor.snapshot == nil && monitor.presentedError == nil) {
+            ProgressView().controlSize(.small)
         } else if monitor.presentedError != nil {
-            Button {
-                monitor.refresh()
-            } label: {
+            Button { monitor.refresh() } label: {
                 Label(localizer.string(.refresh), systemImage: "arrow.clockwise")
             }
             .buttonStyle(WWTButtonStyle(kind: .glass))
         } else {
-            emptyState(
-                systemImage: "externaldrive.badge.plus",
-                title: localizer.string(.noDrivesTitle),
-                detail: localizer.string(.noDrivesDetail)
-            )
+            VStack(spacing: 10) {
+                Image(systemName: "externaldrive.badge.plus")
+                    .font(.system(size: 32, weight: .light))
+                Text(localizer.string(.noDrivesTitle))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(WWTTheme.textPrimary)
+                Text(localizer.string(.noDrivesDetail))
+                    .font(.system(size: 12))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 330)
+            }
+            .foregroundStyle(WWTTheme.textSecondary)
+            .padding()
         }
     }
 
-    private func volumeGrid(_ volumes: [VolumeInspection]) -> some View {
-        let inset: CGFloat = 12
-        let spacing: CGFloat = 10
-        let minimumCardWidth: CGFloat = 160
-
-        return GeometryReader { geometry in
-            let width = min(geometry.size.width, PanelSizing.maximumWidth)
-            let columns = max(1, Int((width - inset * 2 + spacing) / (minimumCardWidth + spacing)))
-            ScrollView {
-                LazyVStack(spacing: spacing) {
-                    ForEach(Array(stride(from: 0, to: volumes.count, by: columns)), id: \.self) { start in
-                        let row = volumes[start..<min(start + columns, volumes.count)]
-                        HStack(spacing: spacing) {
+    private func volumeGrid(_ visible: [VolumeInspection]) -> some View {
+        GeometryReader { geometry in
+            let spacing: CGFloat = 9
+            let width = max(0, geometry.size.width - 24)
+            let columns = max(1, Int((width + spacing) / (158 + spacing)))
+            let cellWidth = max(0, (width + spacing) / CGFloat(columns) - spacing)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: spacing) {
+                        ForEach(Array(stride(from: 0, to: visible.count, by: columns)), id: \.self) { start in
+                            let row = visible[start..<min(start + columns, visible.count)]
+                            HStack(spacing: spacing) {
+                                ForEach(row) { inspection in
+                                    VolumeCard(
+                                        inspection: inspection, monitor: monitor, localizer: localizer,
+                                        isExpanded: expandedVolumeIDs.contains(inspection.id)
+                                    ) {
+                                        if expandedVolumeIDs.remove(inspection.id) == nil {
+                                            expandedVolumeIDs.subtract(row.map(\.id))
+                                            expandedVolumeIDs.insert(inspection.id)
+                                            scrollToVolumeID = inspection.id
+                                        }
+                                    }
+                                    .frame(width: cellWidth)
+                                }
+                            }
+                            .id("row-\(start)")
                             ForEach(row) { inspection in
-                                VolumeCard(
-                                    inspection: inspection,
-                                    localizer: localizer,
-                                    isExpanded: expandedVolumeIDs.contains(inspection.id),
-                                    onToggleExpanded: { toggleVolumeDetails(inspection.id) }
-                                )
-                            }
-                            ForEach(row.count..<columns, id: \.self) { _ in
-                                Color.clear.frame(height: 1).accessibilityHidden(true)
-                            }
-                        }
-                        ForEach(row) { inspection in
-                            if inspection.hasDetails && expandedVolumeIDs.contains(inspection.id) {
-                                VolumeDetails(inspection: inspection, monitor: monitor, localizer: localizer)
+                                if expandedVolumeIDs.contains(inspection.id) {
+                                    VolumeDetails(inspection: inspection, monitor: monitor, localizer: localizer)
+                                }
                             }
                         }
                     }
+                    .frame(width: width, alignment: .leading)
+                    .padding(12)
                 }
-                .padding(inset)
+                .id(filter)
+                .onChange(of: scrollToVolumeID) { id in
+                    guard let id else { return }
+                    scrollToVolumeID = nil
+                    if let index = visible.firstIndex(where: { $0.id == id }) {
+                        proxy.scrollTo("row-\(index / columns * columns)", anchor: .top)
+                    }
+                }
             }
-        }
-    }
-
-    private func toggleVolumeDetails(_ id: String) {
-        if expandedVolumeIDs.remove(id) == nil {
-            expandedVolumeIDs.insert(id)
         }
     }
 
     private var footer: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                WWTWebsiteButton(localizer: localizer)
-                WWTBuyMeCoffeeButton(localizer: localizer)
-                WWTVersionButton(
-                    updater: updater,
-                    localizer: localizer
-                )
-                Spacer(minLength: 4)
-                lastScanLabel
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    WWTWebsiteButton(localizer: localizer)
-                    WWTBuyMeCoffeeButton(localizer: localizer)
-                    WWTVersionButton(
-                        updater: updater,
-                        localizer: localizer
-                    )
-                }
-                HStack {
-                    Spacer(minLength: 0)
-                    lastScanLabel
-                }
-            }
+        HStack(spacing: 8) {
+            WWTVersionButton(updater: updater, localizer: localizer, openSettings: openSettings)
+            Spacer(minLength: 2)
+            WWTWebsiteButton(localizer: localizer)
+            WWTBuyMeCoffeeButton(localizer: localizer)
         }
-        .padding(12)
-    }
-
-    @ViewBuilder
-    private var lastScanLabel: some View {
-        if let scannedAt = monitor.snapshot?.scannedAt {
-            Text(
-                localizer.format(
-                    .lastScan,
-                    localizer.timeString(from: scannedAt)
-                )
-            )
-            .font(.system(size: 10, design: .monospaced))
-            .foregroundStyle(WWTTheme.textMuted)
-            .lineLimit(1)
-            .padding(.trailing, 18)
-        }
+        .padding(.leading, 12)
+        .padding(.trailing, 36)
+        .padding(.vertical, 10)
     }
 
     private var sectionDivider: some View {
-        Rectangle()
-            .fill(WWTTheme.borderSubtle)
-            .frame(height: 1)
+        Rectangle().fill(WWTTheme.borderSubtle).frame(height: 1)
     }
 
-    private func messageBanner(
-        text: String,
-        systemImage: String,
-        color: Color
-    ) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(color)
+    @ViewBuilder
+    private func statusBanner(_ status: MonitorStatus) -> some View {
+        let text = status.localized(using: localizer)
+        switch status {
+        case .ejected:
+            messageBanner(text, "checkmark.circle.fill", WWTTheme.success, dismiss: true)
+        case .ejectFailed, .noEligible, .terminationFailed:
+            messageBanner(text, "exclamationmark.triangle.fill", WWTTheme.warning, dismiss: true)
+        case .terminationResults(_, let failures):
+            messageBanner(text, "info.circle.fill", failures.isEmpty ? WWTTheme.success : WWTTheme.warning, dismiss: true)
+        case .ejecting, .revalidating:
+            messageBanner(text, "clock", WWTTheme.textSecondary)
+        }
+    }
+
+    private func messageBanner(_ text: String, _ symbol: String, _ color: Color, dismiss: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(color)
             Text(text)
-                .font(.system(size: 11))
-                .foregroundStyle(WWTTheme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(color.opacity(0.10))
-    }
-
-    private func emptyState(
-        systemImage: String,
-        title: String,
-        detail: String
-    ) -> some View {
-        VStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(WWTTheme.surface)
-                Image(systemName: systemImage)
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(WWTTheme.textSecondary)
-            }
-            .frame(width: 52, height: 52)
-
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(WWTTheme.textPrimary)
-
-            Text(detail)
                 .font(.system(size: 12))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(WWTTheme.textSecondary)
-                .frame(maxWidth: 330)
+                .foregroundStyle(WWTTheme.textPrimary)
+                .lineLimit(3)
+                .help(text)
+            Spacer(minLength: 0)
+            if dismiss {
+                Button { monitor.dismissStatus() } label: {
+                    Image(systemName: "xmark").frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localizer.string(.dismiss))
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-    }
-
-}
-
-private extension VolumeInspection {
-    var hasDetails: Bool {
-        !blockers.isEmpty || !AppDistribution.allowsProcessTermination
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(color.opacity(0.10))
     }
 }
 
 private struct VolumeCard: View {
     let inspection: VolumeInspection
+    @ObservedObject var monitor: DriveMonitor
     let localizer: Localizer
     let isExpanded: Bool
-    let onToggleExpanded: () -> Void
-
+    let toggle: () -> Void
     @State private var isHovered = false
 
     private var volume: MountedVolume { inspection.volume }
-    private var hasBlockers: Bool { !inspection.blockers.isEmpty }
+    private var isWriting: Bool { inspection.blockers.contains(where: \.isWriting) }
+    private var isEjecting: Bool { monitor.ejectingID == volume.id }
 
     var body: some View {
-        if inspection.hasDetails {
-            Button(action: onToggleExpanded) {
-                card
-                    .contentShape(RoundedRectangle(cornerRadius: 10))
+        ZStack(alignment: .topTrailing) {
+            Button(action: toggle) {
+                VStack(alignment: .leading, spacing: 9) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(volume.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(WWTTheme.textPrimary)
+                            .truncationMode(.middle)
+                        HStack(spacing: 5) {
+                            Image(systemName: volume.storageKind.systemImage)
+                                .font(.system(size: 12, weight: .medium))
+                            Text(metadata)
+                                .font(.system(size: 11, weight: .medium))
+                                .minimumScaleFactor(0.85)
+                        }
+                        .foregroundStyle(WWTTheme.textSecondary)
+                    }
+                    .lineLimit(1)
+                    .padding(.trailing, 34)
+                    .frame(height: 33)
+                    HStack(spacing: 6) {
+                        Image(systemName: indicator)
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(status)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Spacer(minLength: 0)
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(WWTTheme.textSecondary)
+                    }
+                    .foregroundStyle(tint)
+                    .frame(height: 17)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(11)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { isHovered = $0 }
-            .help(disclosureLabel)
-            .accessibilityLabel(disclosureLabel)
+            .help("\(volume.name)\n\(status)\n\(volume.mountPath)")
+            .accessibilityLabel(localizer.format(isExpanded ? .hideVolumeDetails : .showVolumeDetails, volume.name))
             .accessibilityValue("\(metadata), \(status)")
-        } else {
-            card
-                .help("\(volume.name)\n\(status)")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(volume.name), \(metadata)")
-                .accessibilityValue(status)
-        }
-    }
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: volume.storageKind.systemImage)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                    .frame(width: 26, height: 24)
-                    .background(WWTTheme.surface, in: RoundedRectangle(cornerRadius: 6))
-
-                Spacer()
-
-                statusBadge
+            Button { tryEject() } label: {
+                if isEjecting {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "eject.fill").font(.system(size: 13, weight: .medium))
+                }
             }
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(volume.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                Text(metadata)
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(WWTTheme.textSecondary)
-                    .lineLimit(1)
-            }
+            .buttonStyle(WWTIconButtonStyle())
+            .disabled(monitor.ejectingID != nil || !monitor.busyProcessIDs.isEmpty)
+            .padding(9)
+            .help(localizer.format(.ejectHelp, volume.name))
+            .accessibilityLabel(localizer.format(.ejectAccessibility, volume.name))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(11)
-        .background(isHovered ? WWTTheme.surface : WWTTheme.panel, in: RoundedRectangle(cornerRadius: 10))
+        .background(isHovered || isExpanded ? WWTTheme.elevated : WWTTheme.panel,
+                    in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(isExpanded ? WWTTheme.warning.opacity(0.60) : WWTTheme.borderDefault, lineWidth: 1)
+                .strokeBorder(isExpanded ? tint : WWTTheme.borderDefault, lineWidth: 1)
+                .allowsHitTesting(false)
         }
     }
 
-    private var statusBadge: some View {
-        HStack(spacing: 5) {
-            if hasBlockers {
-                Text("\(inspection.blockers.count)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-            } else {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 12))
-            }
-
-            if inspection.hasDetails {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 8, weight: .semibold))
-                    .frame(width: 8)
-            }
-        }
-        .foregroundStyle(hasBlockers ? WWTTheme.warning : WWTTheme.success)
-        .padding(.horizontal, 7)
-        .frame(height: 22)
-        .background((hasBlockers ? WWTTheme.warning : WWTTheme.success).opacity(0.10), in: Capsule())
+    private var tint: Color {
+        if isEjecting { return WWTTheme.textSecondary }
+        if isWriting { return WWTTheme.danger }
+        return inspection.blockers.isEmpty ? WWTTheme.success : WWTTheme.warning
     }
 
-    private var disclosureLabel: String {
-        let key: L10nKey
-        if hasBlockers {
-            key = isExpanded ? .hideVolumeBlockers : .showVolumeBlockers
-        } else {
-            key = isExpanded ? .hideVolumeDetails : .showVolumeDetails
-        }
-        return localizer.format(key, volume.name)
+    private var indicator: String {
+        if isEjecting { return "clock" }
+        if isWriting { return "pencil" }
+        return inspection.blockers.isEmpty ? "checkmark.circle" : "lock.fill"
     }
 
     private var status: String {
-        hasBlockers ? localizer.format(.blockersCount, inspection.blockers.count) : localizer.string(.noUserBlockers)
+        if isEjecting { return localizer.string(.eject) + "…" }
+        if inspection.blockers.isEmpty { return localizer.string(.noHandles) }
+        let writers = inspection.blockers.filter(\.isWriting).count
+        return writers > 0 ? localizer.format(.writeCount, writers)
+            : localizer.format(.activeCount, inspection.blockers.count)
     }
 
     private var metadata: String {
+        var parts: [String] = []
+        if volume.storageKind != .unknown { parts.append(volume.storageKind == .solidState ? "SSD" : "HDD") }
         if let size = volume.totalSize, size > 0 {
-            return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+            parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
         }
-        switch volume.storageKind {
-        case .solidState: return "SSD"
-        case .rotational: return "HDD"
-        case .unknown: return localizer.string(.externalDrive)
-        }
-    }
-}
-
-private struct VolumeDetails: View {
-    let inspection: VolumeInspection
-    @ObservedObject var monitor: DriveMonitor
-    let localizer: Localizer
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(inspection.volume.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                    .lineLimit(1)
-
-                Spacer()
-
-                if AppDistribution.allowsProcessTermination {
-                    if !eligibleBlockers.isEmpty { forceQuitAllButton }
-                } else {
-                    finderActions
-                }
-            }
-
-            ForEach(inspection.blockers) { blocker in
-                Rectangle()
-                    .fill(WWTTheme.borderSubtle)
-                    .frame(height: 1)
-
-                let eligibility = monitor.eligibility(of: blocker)
-                ProcessRow(
-                    blocker: blocker,
-                    volume: inspection.volume,
-                    eligibility: eligibility,
-                    classification: monitor.classification(of: blocker),
-                    isBusy: monitor.busyProcessIDs.contains(blocker.pid),
-                    localizer: localizer,
-                    onTerminate: {
-                        if eligibility == .safeRelease {
-                            monitor.safeRelease(blocker, on: inspection.volume)
-                        } else {
-                            monitor.terminate(blocker, on: inspection.volume)
-                        }
-                    },
-                    onForceTerminate: {
-                        monitor.forceTerminate(blocker, on: inspection.volume)
-                    }
-                )
-            }
-
-            if !AppDistribution.allowsProcessTermination && !inspection.blockers.isEmpty {
-                Text(localizer.string(.appStoreHint))
-                    .font(.system(size: 11))
-                    .foregroundStyle(WWTTheme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(12)
-        .background(WWTTheme.panel, in: RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(WWTTheme.borderDefault, lineWidth: 1)
-        }
+        return parts.isEmpty ? localizer.string(.externalDrive) : parts.joined(separator: " · ")
     }
 
-    private var forceQuitAllButton: some View {
-        Button {
-            confirmForceTerminateAll()
-        } label: {
-            Label(localizer.string(.forceQuitAll), systemImage: "xmark")
-                .lineLimit(1)
-        }
-        .buttonStyle(WWTButtonStyle(kind: .danger, compact: true))
-        .disabled(eligibleBlockers.contains { monitor.busyProcessIDs.contains($0.pid) })
-        .help(localizer.format(.forceQuitAllHelp, eligibleBlockers.count, inspection.volume.name))
-        .accessibilityLabel(
-            localizer.format(.forceQuitAllAccessibility, eligibleBlockers.count, inspection.volume.name)
-        )
-    }
-
-    private var finderActions: some View {
-        HStack(spacing: 8) {
-            Button {
-                monitor.revealInFinder(inspection.volume)
-            } label: {
-                Image(systemName: "folder")
-                    .font(.system(size: 11, weight: .bold))
-            }
-            .buttonStyle(WWTIconButtonStyle())
-            .help(localizer.string(.revealInFinder))
-            .accessibilityLabel(localizer.format(.revealInFinderAccessibility, inspection.volume.name))
-
-            Button {
-                monitor.eject(inspection.volume)
-            } label: {
-                Image(systemName: "eject")
-                    .font(.system(size: 11, weight: .bold))
-            }
-            .buttonStyle(WWTIconButtonStyle())
-            .help(localizer.format(.ejectHelp, inspection.volume.name))
-            .accessibilityLabel(localizer.format(.ejectAccessibility, inspection.volume.name))
-        }
-    }
-
-    private var eligibleBlockers: [BlockingProcess] {
-        inspection.blockers.filter {
-            monitor.eligibility(of: $0).allowsTerminationAttempt
-        }
-    }
-
-    private func confirmForceTerminateAll() {
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = localizer.format(
-            .forceQuitAllConfirmTitle,
-            eligibleBlockers.count,
-            inspection.volume.name
-        )
-        alert.informativeText = localizer.string(.forceQuitAllConfirmBody)
-        alert.addButton(withTitle: localizer.string(.forceQuitAllConfirmAction))
-        alert.addButton(withTitle: localizer.string(.cancel))
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            monitor.forceTerminateAll(in: inspection)
-        }
-    }
-}
-
-private struct ProcessRow: View {
-    let blocker: BlockingProcess
-    let volume: MountedVolume
-    let eligibility: TerminationEligibility
-    let classification: ProtectionReason?
-    let isBusy: Bool
-    let localizer: Localizer
-    let onTerminate: () -> Void
-    let onForceTerminate: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(
-                    systemName: blocker.isWriting
-                        ? "pencil.and.scribble"
-                        : "doc.text.magnifyingglass"
-                )
-                .font(.system(size: 13))
-                .foregroundStyle(
-                    blocker.isWriting
-                        ? WWTTheme.warning
-                        : WWTTheme.textMuted
-                )
-                .frame(width: 20, height: 20)
-
-                Text(blocker.command)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(WWTTheme.textPrimary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-
-                Text("PID \(blocker.pid)")
-                    .font(
-                        .system(
-                            size: 9,
-                            design: .monospaced
-                        )
-                    )
-                    .foregroundStyle(WWTTheme.textPrimary)
-
-                Spacer(minLength: 8)
-
-                trailingControls
-            }
-
-            Text(pathSummary)
-                .font(.system(size: 10))
-                .foregroundStyle(WWTTheme.textPrimary)
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .padding(.leading, 30)
-
-            HStack(spacing: 6) {
-                if blocker.hasWorkingDirectory {
-                    smallBadge(
-                        localizer.string(.workDirectory),
-                        color: WWTTheme.textPrimary
-                    )
-                }
-                if blocker.isWriting {
-                    smallBadge(
-                        localizer.string(.maybeWriting),
-                        color: WWTTheme.textPrimary
-                    )
-                }
-                if blocker.files.count > 1 {
-                    smallBadge(
-                        localizer.format(
-                            .handleCount,
-                            blocker.files.count
-                        ),
-                        color: WWTTheme.textPrimary
-                    )
-                }
-            }
-            .padding(.leading, 30)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var trailingControls: some View {
-        if AppDistribution.allowsProcessTermination {
-            if isBusy {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(WWTTheme.textPrimary)
-                    .frame(width: 68, height: 30)
-            } else {
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Button {
-                            onTerminate()
-                        } label: {
-                            Text(localizer.string(.stop))
-                        }
-                        .buttonStyle(
-                            WWTButtonStyle(kind: .outline, compact: true)
-                        )
-                        .help(
-                            localizer.format(
-                                .stopHelp,
-                                blocker.command
-                            )
-                        )
-
-                        Button {
-                            confirmForceTerminate()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .buttonStyle(
-                            WWTIconButtonStyle(kind: .destructive)
-                        )
-                        .help(
-                            localizer.format(
-                                .forceQuitHelp,
-                                blocker.command
-                            )
-                        )
-                        .accessibilityLabel(
-                            localizer.format(
-                                .forceQuitAccessibility,
-                                blocker.command
-                            )
-                        )
-                    }
-
-                    if let classification {
-                        HStack(spacing: 4) {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 9))
-                            Text(classification.localized(using: localizer))
-                                .font(.system(size: 9))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(WWTTheme.textMuted)
-                    }
-                }
-            }
-        } else if let classification {
-            HStack(spacing: 4) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 9))
-                Text(classification.localized(using: localizer))
-                    .font(.system(size: 9))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(WWTTheme.textMuted)
-        }
-    }
-
-    private func confirmForceTerminate() {
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = localizer.format(
-            .forceQuitConfirmTitle,
-            blocker.command
-        )
-        alert.informativeText = localizer.string(
-            .forceQuitConfirmBody
-        )
-        alert.addButton(
-            withTitle: localizer.string(.forceQuitConfirmAction)
-        )
-        alert.addButton(withTitle: localizer.string(.cancel))
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            onForceTerminate()
-        }
-    }
-
-    private var pathSummary: String {
-        let preferred = blocker.files.first(
-            where: \.isWorkingDirectory
-        ) ?? blocker.files.first
-
-        guard let file = preferred else {
-            return localizer.string(.unknownPath)
-        }
-
-        let relativePath: String
-        if file.path == volume.mountPath {
-            relativePath = "/"
-        } else if file.path.hasPrefix(volume.mountPath + "/") {
-            relativePath = String(
-                file.path.dropFirst(volume.mountPath.count)
-            )
-        } else {
-            relativePath = file.path
-        }
-
-        return localizer.format(
-            file.isWorkingDirectory
-                ? .workDirectoryPath
-                : .openedFile,
-            relativePath
-        )
-    }
-
-    private func smallBadge(
-        _ text: String,
-        color: Color
-    ) -> some View {
-        Text(text)
-            .font(.system(size: 9, weight: .medium))
-            .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.09))
-            .clipShape(Capsule())
+    private func tryEject() {
+        if isWriting && !confirmDriveAction(
+            title: localizer.format(.ejectConfirmTitle, volume.name),
+            body: localizer.string(.ejectConfirmBody), action: localizer.string(.eject), localizer: localizer
+        ) { return }
+        monitor.eject(volume)
     }
 }

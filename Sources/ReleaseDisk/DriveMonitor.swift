@@ -7,20 +7,26 @@ final class DriveMonitor: NSObject, ObservableObject {
     @Published private(set) var snapshot: InspectionSnapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var busyProcessIDs = Set<Int32>()
+    @Published private(set) var ejectingID: String?
     @Published private(set) var status: MonitorStatus?
     @Published private(set) var presentedError: MonitorError?
 
     private let service = DriveInspectionService()
-    private let scan: @Sendable (InspectionSnapshot?) throws -> InspectionSnapshot
+    private let scan: @Sendable (InspectionSnapshot?) async throws -> InspectionSnapshot
+    private let requestEject: @Sendable (MountedVolume) throws -> Void
     private let policy = TerminationPolicy()
     private var scanRequested = false
 
     init(
-        scan: @escaping @Sendable (InspectionSnapshot?) throws -> InspectionSnapshot = {
-            try DriveInspectionService().inspect(retrying: $0)
+        scan: @escaping @Sendable (InspectionSnapshot?) async throws -> InspectionSnapshot = {
+            try await DriveInspectionService().inspect(retrying: $0)
+        },
+        requestEject: @escaping @Sendable (MountedVolume) throws -> Void = {
+            try DriveInspectionService().eject($0)
         }
     ) {
         self.scan = scan
+        self.requestEject = requestEject
         super.init()
 
         let notificationCenter = NSWorkspace.shared.notificationCenter
@@ -56,12 +62,6 @@ final class DriveMonitor: NSObject, ObservableObject {
         snapshot?.allBlockers.count ?? 0
     }
 
-    var eligibleBlockers: [BlockingProcess] {
-        (snapshot?.allBlockers ?? []).filter {
-            policy.eligibility(of: $0).allowsTerminationAttempt
-        }
-    }
-
     func eligibility(of process: BlockingProcess) -> TerminationEligibility {
         policy.eligibility(of: process)
     }
@@ -78,7 +78,7 @@ final class DriveMonitor: NSObject, ObservableObject {
     }
 
     func refresh(queueIfBusy: Bool = false) {
-        guard !isScanning else {
+        guard !isScanning, ejectingID == nil else {
             if queueIfBusy { scanRequested = true }
             return
         }
@@ -105,17 +105,20 @@ final class DriveMonitor: NSObject, ObservableObject {
     }
 
     private func inspect(retrying previous: InspectionSnapshot? = nil) async -> InspectionSnapshot? {
-        let scan = self.scan
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
-                try scan(previous)
-            }.value
+            let result = try await scan(previous)
 
             snapshot = result
+            // Never show a previous success beside a mounted drive of the same name.
+            if case .ejected(let name) = status,
+               result.volumes.contains(where: { $0.volume.name == name }) {
+                status = nil
+            }
             let failures = result.scanFailures
             presentedError = failures.isEmpty ? nil : .driveScanFailures(failures)
             return result
         } catch {
+            snapshot = nil
             presentedError = MonitorError(error)
             return nil
         }
@@ -165,9 +168,8 @@ final class DriveMonitor: NSObject, ObservableObject {
         )
     }
 
-    func clearTransientMessages() {
+    func dismissStatus() {
         status = nil
-        presentedError = nil
     }
 
     func revealInFinder(_ volume: MountedVolume) {
@@ -177,11 +179,25 @@ final class DriveMonitor: NSObject, ObservableObject {
     }
 
     func eject(_ volume: MountedVolume) {
-        presentedError = nil
-        if NSWorkspace.shared.unmountAndEjectDevice(atPath: volume.mountPath) {
-            status = .ejected(volume.name)
-        } else {
-            status = .ejectFailed(volume.name)
+        guard ejectingID == nil, busyProcessIDs.isEmpty,
+              snapshot?.volumes.contains(where: { $0.volume == volume }) == true else { return }
+
+        ejectingID = volume.id
+        status = .ejecting(volume.name)
+        let requestEject = self.requestEject
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try requestEject(volume)
+                }.value
+                status = .ejected(volume.name)
+            } catch {
+                status = .ejectFailed(volume.name)
+            }
+            ejectingID = nil
+            // Mount notifications during an eject are covered by this fresh scan.
+            scanRequested = false
+            refresh(queueIfBusy: true)
         }
     }
 
@@ -190,8 +206,9 @@ final class DriveMonitor: NSObject, ObservableObject {
         mode: ProcessTerminationMode,
         scope: TerminationScope?
     ) {
+        guard ejectingID == nil else { return }
         let deduplicatedTargets = Dictionary(
-            uniqueKeysWithValues: targets.map { ($0.pid, $0) }
+            targets.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first }
         ).values.sorted { $0.pid < $1.pid }
 
         guard !deduplicatedTargets.isEmpty else {
@@ -234,7 +251,7 @@ final class DriveMonitor: NSObject, ObservableObject {
                     failures: failures
                 )
             } catch {
-                presentedError = MonitorError(error)
+                status = .terminationFailed(MonitorError(error))
             }
 
             busyProcessIDs.subtract(uniqueTargets.map(\.pid))

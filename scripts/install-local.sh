@@ -19,6 +19,30 @@ fi
 
 "$script_dir/build-app.sh" release >/dev/null
 
+# Stage and verify on the destination volume before stopping the running copy.
+if [[ -L "$destination_app" || ( -e "$destination_app" && "$(plutil -extract CFBundleIdentifier raw "$destination_app/Contents/Info.plist" 2>/dev/null || true)" != com.wwt.ReleaseDisk ) ]]; then
+  print -u2 "The existing destination is not a ReleaseDisk bundle."
+  exit 1
+fi
+stage_dir="$(mktemp -d "${destination_app:h}/.ReleaseDisk-install.XXXXXX")"
+cleanup() {
+  if [[ -d "$stage_dir/previous.app" && ! -e "$destination_app" ]]; then
+    mv "$stage_dir/previous.app" "$destination_app" || return 1
+  fi
+  rm -rf "$stage_dir"
+}
+trap cleanup EXIT
+ditto "$source_app" "$stage_dir/ReleaseDisk.app"
+codesign --verify --deep --strict "$stage_dir/ReleaseDisk.app"
+if [[ -d "$destination_app" ]]; then
+  backup_dir="$project_root/dist/Backups"
+  mkdir -p "$backup_dir"
+  backup="$backup_dir/ReleaseDisk-$(date +%Y%m%d-%H%M%S).zip"
+  ditto -c -k --sequesterRsrc --keepParent "$destination_app" "$backup"
+  unzip -tq "$backup" >/dev/null
+  print "Backup: $backup"
+fi
+
 running_pids="$(pgrep -x ReleaseDisk 2>/dev/null || true)"
 matching_pids=()
 
@@ -57,9 +81,12 @@ if (( ${#matching_pids[@]} > 0 )); then
   done
 fi
 
-rm -rf "$destination_app"
-ditto "$source_app" "$destination_app"
-codesign --verify --deep --strict --verbose=2 "$destination_app"
-
-open "$destination_app"
+if [[ -d "$destination_app" ]]; then
+  mv "$destination_app" "$stage_dir/previous.app"
+fi
+mv "$stage_dir/ReleaseDisk.app" "$destination_app"
+if ! open "$destination_app"; then
+  mv "$destination_app" "$stage_dir/ReleaseDisk.app"
+  exit 1
+fi
 print "$destination_app"

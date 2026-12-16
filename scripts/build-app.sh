@@ -201,6 +201,10 @@ plutil -lint "$stage_app/Contents/Info.plist" >/dev/null
 plutil -lint "$entitlements" >/dev/null
 
 signing_identity="$(resolve_signing_identity)"
+if [[ "$distribution" == "direct" && "$signing_identity" == "-" ]]; then
+  # A local build should still offer the signed release with the same version.
+  plutil -insert ReleaseDiskLocalBuild -bool YES "$stage_app/Contents/Info.plist"
+fi
 sign_app "$stage_app" "$signing_identity"
 
 mkdir -p "$dist_dir"

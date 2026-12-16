@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 struct DriveInspectionService: Sendable {
@@ -5,7 +6,7 @@ struct DriveInspectionService: Sendable {
     private let lockScanner = LockScanner()
     private let terminator = ProcessTerminator()
 
-    func inspect(retrying previous: InspectionSnapshot? = nil) throws -> InspectionSnapshot {
+    func inspect(retrying previous: InspectionSnapshot? = nil) async throws -> InspectionSnapshot {
         let mounts = try volumeScanner.mountedDisks()
         var inspections = previous?.volumes.filter {
             let volume = $0.volume
@@ -14,17 +15,26 @@ struct DriveInspectionService: Sendable {
             }
         } ?? []
         var failures: [DriveScanFailure] = []
-        let failedPaths = previous.map { Set($0.scanFailures.map(\.mount.path)) }
+        let inspected = Set(inspections.map(\.volume.mountPath))
+        var pending = mounts.filter { !inspected.contains($0.path) }.makeIterator()
 
-        for mount in mounts where failedPaths?.contains(mount.path) ?? true {
-            do {
-                guard let volume = try volumeScanner.inspect(mount) else {
-                    continue
+        // A slow disk must not hold up every other disk. Limit concurrent lsof processes.
+        await withTaskGroup(of: Result<VolumeInspection?, DriveScanFailure>.self) { group in
+            for _ in 0..<3 {
+                if let mount = pending.next() {
+                    group.addTask { inspectDisk(mount) }
                 }
-                let blockers = try lockScanner.scan(volumes: [volume])
-                inspections.append(VolumeInspection(volume: volume, blockers: blockers))
-            } catch {
-                failures.append(DriveScanFailure(mount: mount, cause: MonitorError(error)))
+            }
+            for await result in group {
+                switch result {
+                case .success(let inspection):
+                    if let inspection { inspections.append(inspection) }
+                case .failure(let failure):
+                    failures.append(failure)
+                }
+                if let mount = pending.next() {
+                    group.addTask { inspectDisk(mount) }
+                }
             }
         }
 
@@ -33,8 +43,30 @@ struct DriveInspectionService: Sendable {
                 $0.volume.name.localizedCaseInsensitiveCompare($1.volume.name) == .orderedAscending
             },
             scannedAt: Date(),
-            scanFailures: failures
+            scanFailures: failures.sorted { $0.mount.path < $1.mount.path }
         )
+    }
+
+    private func inspectDisk(_ mount: MountedDisk) -> Result<VolumeInspection?, DriveScanFailure> {
+        do {
+            guard let volume = try volumeScanner.inspect(mount) else { return .success(nil) }
+            let blockers = try lockScanner.scan(volumes: [volume])
+            return .success(VolumeInspection(volume: volume, blockers: blockers))
+        } catch {
+            return .failure(DriveScanFailure(mount: mount, cause: MonitorError(error)))
+        }
+    }
+
+    func eject(_ volume: MountedVolume) throws {
+        let scope = TerminationScope(volume: volume)
+        guard let mount = try volumeScanner.mountedDisks().first(where: {
+            $0.path == volume.mountPath && $0.devicePath == "/dev/\(volume.deviceIdentifier)"
+        }), let current = try volumeScanner.inspect(mount), scope.matches(current) else {
+            throw POSIXError(.ENODEV)
+        }
+
+        // Ask macOS for a normal eject. Never force unmount or terminate a process here.
+        try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: current.mountPath, isDirectory: true))
     }
 
     func terminate(

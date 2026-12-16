@@ -20,10 +20,8 @@ enum StorageKind: String, Sendable {
         switch self {
         case .solidState:
             return "externaldrive.fill"
-        case .rotational:
+        case .rotational, .unknown:
             return "externaldrive"
-        case .unknown:
-            return "externaldrive.badge.questionmark"
         }
     }
 }
@@ -37,6 +35,7 @@ struct MountedVolume: Identifiable, Hashable, Sendable {
     let busProtocol: String?
     let filesystem: String?
     let totalSize: Int64?
+    var volumeUUID: String? = nil
 }
 
 enum BlockingAccessMode: String, Hashable, Sendable {
@@ -120,14 +119,16 @@ struct VolumeInspection: Identifiable, Hashable, Sendable {
 struct TerminationScope: Equatable, Sendable {
     let volumeID: String
     let mountPath: String
+    let volumeUUID: String?
 
     init(volume: MountedVolume) {
         volumeID = volume.id
         mountPath = volume.mountPath
+        volumeUUID = volume.volumeUUID
     }
 
     func matches(_ volume: MountedVolume) -> Bool {
-        volume.id == volumeID && volume.mountPath == mountPath
+        volume.id == volumeID && volume.mountPath == mountPath && volume.volumeUUID == volumeUUID
     }
 }
 
@@ -180,10 +181,12 @@ struct TerminationOutcome: Identifiable, Sendable {
 enum MonitorStatus: Sendable {
     case noEligible
     case revalidating
+    case terminationFailed(MonitorError)
     case terminationResults(
         succeeded: Int,
         failures: [TerminationOutcome]
     )
+    case ejecting(String)
     case ejected(String)
     case ejectFailed(String)
 }
@@ -202,7 +205,7 @@ enum MonitorError: Sendable {
     }
 }
 
-struct DriveScanFailure: Sendable {
+struct DriveScanFailure: Error, Sendable {
     let mount: MountedDisk
     let cause: MonitorError
 }

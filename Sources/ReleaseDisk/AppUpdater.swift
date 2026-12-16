@@ -7,10 +7,11 @@ final class AppUpdater: ObservableObject {
         case idle
         case checking
         case upToDate
+        case aheadOfRelease(version: String)
         case updateAvailable(version: String, downloadURL: URL, releaseURL: URL)
         case downloading
         case installing
-        case failed(String)
+        case failed(UpdateError)
     }
 
     private static let owner = "hkJerryLeung"
@@ -18,15 +19,22 @@ final class AppUpdater: ObservableObject {
     private static let lastCheckKey = "releaseDisk.update.lastCheck"
     private static let minimumCheckInterval: TimeInterval = 60 * 60
 
+    @Published private(set) var lastCheckedAt: Date?
     @Published private(set) var status: Status = .idle
 
     let currentVersion: String
+    let currentBuild: String
+    let isLocalBuild: Bool
+    var versionWithBuild: String { "\(currentVersion) (\(currentBuild))" }
+    static let releasesURL = URL(string: "https://github.com/hkJerryLeung/ReleaseDisk/releases/latest")!
     private let session: URLSession
     private let defaults: UserDefaults
     private var checkTask: Task<Void, Never>?
 
     init(
         currentVersion: String? = nil,
+        currentBuild: String? = nil,
+        isLocalBuild: Bool? = nil,
         session: URLSession = .shared,
         defaults: UserDefaults = .standard
     ) {
@@ -35,7 +43,10 @@ final class AppUpdater: ObservableObject {
             ?? Bundle.main.object(
                 forInfoDictionaryKey: "CFBundleShortVersionString"
             ) as? String
-            ?? "0.3.5"
+            ?? "0.0.0"
+        self.currentBuild = currentBuild ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
+        self.isLocalBuild = isLocalBuild
+            ?? (Bundle.main.object(forInfoDictionaryKey: "ReleaseDiskLocalBuild") as? Bool == true)
         self.session = session
         self.defaults = defaults
     }
@@ -78,6 +89,8 @@ final class AppUpdater: ObservableObject {
         }
 
         checkTask?.cancel()
+        status = .checking
+        defaults.set(Date(), forKey: Self.lastCheckKey)
         checkTask = Task { [weak self] in
             await self?.performCheck()
         }
@@ -87,7 +100,7 @@ final class AppUpdater: ObservableObject {
         switch status {
         case .updateAvailable:
             startUpdate()
-        case .failed, .idle, .upToDate:
+        case .failed, .idle, .upToDate, .aheadOfRelease:
             checkForUpdates(force: true)
         case .checking, .downloading, .installing:
             break
@@ -104,6 +117,7 @@ final class AppUpdater: ObservableObject {
         }
 
         checkTask?.cancel()
+        status = .downloading
         checkTask = Task { [weak self] in
             await self?.performUpdate(
                 version: version,
@@ -114,30 +128,28 @@ final class AppUpdater: ObservableObject {
     }
 
     private func performCheck() async {
-        status = .checking
-
         do {
             let release = try await fetchLatestRelease()
-            defaults.set(Date(), forKey: Self.lastCheckKey)
+            lastCheckedAt = Date()
 
-            if Self.isVersion(
-                release.version,
-                newerThan: currentVersion
-            ) {
+            let comparison = Self.compareVersions(release.version, Self.normalizedVersion(currentVersion))
+            if comparison == .orderedAscending {
+                status = .aheadOfRelease(version: release.version)
+            } else if comparison == .orderedSame && !isLocalBuild {
+                status = .upToDate
+            } else {
                 status = .updateAvailable(
                     version: release.version,
                     downloadURL: release.downloadURL,
                     releaseURL: release.htmlURL
                 )
-            } else {
-                status = .upToDate
             }
         } catch is CancellationError {
             if case .checking = status {
                 status = .idle
             }
         } catch {
-            status = .failed(error.localizedDescription)
+            status = .failed(error as? UpdateError ?? .other(error.localizedDescription))
         }
     }
 
@@ -146,85 +158,35 @@ final class AppUpdater: ObservableObject {
         downloadURL: URL,
         releaseURL: URL
     ) async {
-        status = .downloading
-
         do {
             let appURL = Bundle.main.bundleURL
             guard appURL.pathExtension == "app" else {
                 NSWorkspace.shared.open(releaseURL)
-                status = .updateAvailable(
-                    version: version,
-                    downloadURL: downloadURL,
-                    releaseURL: releaseURL
-                )
+                status = .updateAvailable(version: version, downloadURL: downloadURL, releaseURL: releaseURL)
                 return
             }
 
-            let workDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent(
-                    "ReleaseDisk-Update-\(UUID().uuidString)",
-                    isDirectory: true
-                )
-            try FileManager.default.createDirectory(
-                at: workDir,
-                withIntermediateDirectories: true
-            )
-
-            let zipURL = workDir.appendingPathComponent(
-                downloadURL.lastPathComponent
-            )
-            let (tempFile, response) = try await session.download(
-                from: downloadURL
-            )
-            if let http = response as? HTTPURLResponse,
-               !(200...299).contains(http.statusCode)
-            {
-                throw UpdateError.downloadFailed(http.statusCode)
+            let (archive, response) = try await session.download(from: downloadURL)
+            defer { try? FileManager.default.removeItem(at: archive) }
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw UpdateError.downloadFailed((response as? HTTPURLResponse)?.statusCode ?? 0)
             }
-            _ = try? FileManager.default.removeItem(at: zipURL)
-            try FileManager.default.moveItem(at: tempFile, to: zipURL)
-
-            let extractDir = workDir.appendingPathComponent(
-                "extracted",
-                isDirectory: true
-            )
-            try FileManager.default.createDirectory(
-                at: extractDir,
-                withIntermediateDirectories: true
-            )
-            try await Task.detached {
-                try Self.runProcess(
-                    executable: URL(fileURLWithPath: "/usr/bin/ditto"),
-                    arguments: [
-                        "-x",
-                        "-k",
-                        zipURL.path,
-                        extractDir.path,
-                    ]
-                )
-            }.value
-
-            guard let replacement = Self.findAppBundle(in: extractDir)
-            else {
-                throw UpdateError.missingAppBundle
-            }
-
             status = .installing
-            try launchInstaller(
-                replacementApp: replacement,
-                destinationApp: appURL,
-                cleanupDir: workDir
-            )
+            try await UpdateInstaller.install(archive: archive, version: version, destination: appURL)
             NSApplication.shared.terminate(nil)
         } catch is CancellationError {
             status = .idle
         } catch {
-            status = .failed(error.localizedDescription)
+            status = .failed(error as? UpdateError ?? .other(error.localizedDescription))
         }
     }
 
     private func fetchLatestRelease() async throws -> GitHubRelease {
-        var request = URLRequest(url: Self.latestReleaseAPIURL)
+        var request = URLRequest(
+            url: Self.latestReleaseAPIURL,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 15
+        )
         request.setValue(
             "application/vnd.github+json",
             forHTTPHeaderField: "Accept"
@@ -246,24 +208,16 @@ final class AppUpdater: ObservableObject {
             from: data
         )
         let version = Self.normalizedVersion(decoded.tagName)
-        guard let downloadURL = Self.preferredDownloadURL(
-            in: decoded.assets,
-            version: version
-        ) else {
-            throw UpdateError.checkFailed(404)
+        let name = Self.releaseZipAssetName(for: version)
+        let expected = "https://github.com/\(Self.owner)/\(Self.repo)/releases/download/v\(version)/\(name)"
+        guard version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
+              let asset = decoded.assets.first(where: {
+                  $0.name == name && $0.browserDownloadURL.absoluteString == expected
+              })
+        else {
+            throw UpdateError.invalidRelease
         }
-        let htmlURL =
-            decoded.htmlURL
-            ?? URL(
-                string:
-                    "https://github.com/\(Self.owner)/\(Self.repo)/releases/latest"
-            )!
-
-        return GitHubRelease(
-            version: version,
-            downloadURL: downloadURL,
-            htmlURL: htmlURL
-        )
+        return GitHubRelease(version: version, downloadURL: asset.browserDownloadURL, htmlURL: Self.releasesURL)
     }
 
     private static var latestReleaseAPIURL: URL {
@@ -277,28 +231,6 @@ final class AppUpdater: ObservableObject {
         for version: String
     ) -> String {
         "ReleaseDisk-v\(normalizedVersion(version)).zip"
-    }
-
-    private nonisolated static func preferredDownloadURL(
-        in assets: [GitHubAssetDTO],
-        version: String
-    ) -> URL? {
-        let preferredName = releaseZipAssetName(for: version)
-        if let exact = assets.first(where: { $0.name == preferredName }) {
-            return exact.browserDownloadURL
-        }
-
-        let versioned = assets.first { asset in
-            let name = asset.name.lowercased()
-            return name.hasPrefix("releasedisk-v") && name.hasSuffix(".zip")
-        }
-        if let versioned {
-            return versioned.browserDownloadURL
-        }
-
-        return assets.first {
-            $0.name.lowercased() == "releasedisk.zip"
-        }?.browserDownloadURL
     }
 
     nonisolated static func normalizedVersion(_ raw: String) -> String {
@@ -345,89 +277,6 @@ final class AppUpdater: ObservableObject {
             return Int(digits) ?? 0
         }
     }
-
-    private nonisolated static func findAppBundle(
-        in directory: URL
-    ) -> URL? {
-        let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )
-
-        while let item = enumerator?.nextObject() as? URL {
-            if item.lastPathComponent == "ReleaseDisk.app" {
-                return item
-            }
-        }
-        return nil
-    }
-
-    private func launchInstaller(
-        replacementApp: URL,
-        destinationApp: URL,
-        cleanupDir: URL
-    ) throws {
-        let scriptURL = cleanupDir.appendingPathComponent(
-            "install-update.sh"
-        )
-        let script = """
-            #!/bin/bash
-            set -euo pipefail
-            APP_PID="$1"
-            SRC="$2"
-            DST="$3"
-            CLEANUP="$4"
-            while kill -0 "$APP_PID" 2>/dev/null; do
-              sleep 0.1
-            done
-            sleep 0.4
-            rm -rf "$DST"
-            /usr/bin/ditto "$SRC" "$DST"
-            /usr/bin/open "$DST"
-            rm -rf "$CLEANUP"
-            """
-        try script.write(
-            to: scriptURL,
-            atomically: true,
-            encoding: .utf8
-        )
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o755],
-            ofItemAtPath: scriptURL.path
-        )
-
-        let process = Process()
-        process.executableURL = scriptURL
-        process.arguments = [
-            String(ProcessInfo.processInfo.processIdentifier),
-            replacementApp.path,
-            destinationApp.path,
-            cleanupDir.path,
-        ]
-        try process.run()
-    }
-
-    private nonisolated static func runProcess(
-        executable: URL,
-        arguments: [String]
-    ) throws {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        let errorPipe = Pipe()
-        process.standardError = errorPipe
-        process.standardOutput = Pipe()
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
-            let detail =
-                String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UpdateError.unpackFailed(detail ?? "Unknown error")
-        }
-    }
 }
 
 private struct GitHubRelease {
@@ -438,12 +287,10 @@ private struct GitHubRelease {
 
 private struct GitHubReleaseDTO: Decodable {
     let tagName: String
-    let htmlURL: URL?
     let assets: [GitHubAssetDTO]
 
     enum CodingKeys: String, CodingKey {
         case tagName = "tag_name"
-        case htmlURL = "html_url"
         case assets
     }
 }
@@ -458,22 +305,25 @@ private struct GitHubAssetDTO: Decodable {
     }
 }
 
-private enum UpdateError: LocalizedError {
+enum UpdateError: Error, Equatable {
     case checkFailed(Int)
     case downloadFailed(Int)
-    case missingAppBundle
-    case unpackFailed(String)
+    case invalidRelease
+    case invalidBundle
+    case invalidSignature
+    case installFailed
 
-    var errorDescription: String? {
+    case other(String)
+
+    func localized(using localizer: Localizer) -> String {
         switch self {
-        case .checkFailed(let code):
-            return "GitHub check failed (\(code))"
-        case .downloadFailed(let code):
-            return "Download failed (\(code))"
-        case .missingAppBundle:
-            return "Update archive did not contain ReleaseDisk.app"
-        case .unpackFailed(let detail):
-            return "Couldn’t unpack update: \(detail)"
+        case .checkFailed(let code): return localizer.format(.checkFailed, code)
+        case .downloadFailed(let code): return localizer.format(.downloadFailed, code)
+        case .invalidRelease: return localizer.string(.invalidRelease)
+        case .invalidBundle: return localizer.string(.invalidBundle)
+        case .invalidSignature: return localizer.string(.invalidSignature)
+        case .installFailed: return localizer.string(.installFailed)
+        case .other(let message): return message
         }
     }
 }

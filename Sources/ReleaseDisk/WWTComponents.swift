@@ -96,10 +96,22 @@ struct WWTBuyMeCoffeeButton: View {
 struct WWTVersionButton: View {
     @ObservedObject var updater: AppUpdater
     let localizer: Localizer
+    let openSettings: () -> Void
+
+    private var statusIcon: (symbol: String, color: Color) {
+        switch updater.status {
+        case .failed: return ("exclamationmark.triangle.fill", WWTTheme.danger)
+        case .upToDate: return ("checkmark.circle.fill", WWTTheme.success)
+        case .updateAvailable: return ("arrow.down.circle.fill", WWTTheme.warning)
+        default: return ("tag.fill", WWTTheme.textSecondary)
+        }
+    }
 
     var body: some View {
         Button {
-            if !AppDistribution.usesAppStoreUpdates {
+            if case .failed = updater.status {
+                openSettings()
+            } else if !AppDistribution.usesAppStoreUpdates {
                 updater.primaryAction()
             }
         } label: {
@@ -111,17 +123,9 @@ struct WWTVersionButton: View {
                             .tint(WWTTheme.textSecondary)
                             .scaleEffect(0.85)
                     } else {
-                        Image(
-                            systemName: updater.isUpdateAvailable
-                                ? "arrow.down.circle.fill"
-                                : "tag.fill"
-                        )
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(
-                            updater.isUpdateAvailable
-                                ? WWTTheme.accentSecondary
-                                : WWTTheme.textMuted
-                        )
+                        Image(systemName: statusIcon.symbol)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(statusIcon.color)
                     }
                 }
                 .frame(width: 12, height: 12)
@@ -141,6 +145,8 @@ struct WWTVersionButton: View {
 
     private var title: String {
         switch updater.status {
+        case .failed:
+            return localizer.string(.updateTitle) + " · " + localizer.string(.settings)
         case .updateAvailable(let version, _, _):
             return localizer.format(.versionButtonUpdate, version)
         case .checking:
@@ -150,15 +156,19 @@ struct WWTVersionButton: View {
         case .installing:
             return localizer.string(.versionButtonInstalling)
         default:
-            return localizer.format(
-                .versionButton,
-                updater.currentVersion
-            )
+            return localizer.format(.versionButton, updater.currentVersion)
+                + (updater.isLocalBuild ? " · " + localizer.string(.localBuild) : "")
         }
     }
 
     private var helpText: String {
         switch updater.status {
+        case .failed(let error):
+            return localizer.format(.updateFailed, error.localized(using: localizer))
+        case .aheadOfRelease(let version):
+            return localizer.format(.updateAhead, version)
+        case .upToDate:
+            return localizer.string(.updateUpToDate)
         case .checking:
             return localizer.string(.updateChecking)
         case .downloading:

@@ -18,9 +18,9 @@ final class PanelResizeTests: XCTestCase {
             throw XCTSkip("The display needs room for the larger test panel.")
         }
         let settings = AppSettings(defaults: defaults)
-        let monitor = DriveMonitor { _ in
+        let monitor = DriveMonitor(scan: { _ in
             InspectionSnapshot(volumes: [], scannedAt: Date(), scanFailures: [])
-        }
+        })
         var contentSize: CGSize?
         let root = ReleaseDiskView(monitor: monitor, settings: settings, updater: AppUpdater())
             .background {

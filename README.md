@@ -2,11 +2,11 @@
 
 ![ReleaseDisk screenshot](docs/assets/release-disk-screenshot.png)
 
-ReleaseDisk is a native macOS menu-bar utility that shows which processes are keeping an external drive busy. It helps you inspect the blocker, request a normal stop, and then eject the drive safely in Finder.
+ReleaseDisk is a native macOS menu-bar utility that shows which processes are keeping an external drive busy. Inspect open files, request a normal stop and ask macOS to eject the drive.
 
-[Download the latest build](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg) · [Release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
+[Downloads and release notes](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest) · [Product page](https://hkwwt.com/apps/release-disk)
 
-> The source code is public under the MIT License. The current binary is an Apple Silicon release (v0.3.5): Developer ID signed and Apple-notarized.
+> The source code is public under the MIT License. The public download is for Apple Silicon. The source tree may include changes that have not shipped yet.
 
 ## Why it exists
 
@@ -14,13 +14,15 @@ External SSDs and HDDs can refuse to eject without telling you which app, termin
 
 ## What it does
 
-- Lists compatible mounted external SSDs and HDDs.
+- Lists external drives in a resizable grid. **In use** and **May write** filter the list by drive.
+- Click a drive to inspect its processes. Right-click a file path to copy it or reveal the file in Finder.
+- Click the eject icon to request a normal eject from macOS. An unsuccessful attempt opens the details and rescans.
 - Uses the macOS `lsof` command to identify user-level blockers.
 - Shows the process name, PID, relevant path, and possible write activity.
 - Sends `SIGTERM` when you choose **Stop**.
-- Uses the stricter **Safe Release** revalidation path when **Stop** is used on the current user's built-in Finder with read-only handles.
-- Sends `SIGKILL` only after confirmation when you choose **Force Quit** or **Kill All**.
-- Revalidates the drive, PID, process start time, user ID, and executable path before signalling.
+- Offers **Safe Release** for verified read-only Finder handles and asks before relaunching Finder.
+- Sends `SIGKILL` only after confirmation when you choose **Force Quit** or **More actions → Force Quit All**.
+- Revalidates the mount path, device ID, volume UUID where available, PID, process start time, user ID, and executable path before signalling.
 - Shows **Stop** and **Force Quit** for every detected item, including Apple and macOS processes, and attempts the requested signal after identity revalidation.
 - Keeps ReleaseDisk itself, PID 1, and processes whose identity cannot be verified out of termination attempts.
 - Reports macOS permission failures when the current account cannot signal a root, other-user, SIP-protected, or otherwise restricted process.
@@ -37,7 +39,7 @@ ReleaseDisk only requests process termination with the permissions of the curren
 1. Save your work.
 2. Use **Stop** before **Force Quit**.
 3. Wait for the process list to refresh.
-4. Eject the drive normally in Finder.
+4. Click the eject icon in ReleaseDisk or eject the drive in Finder.
 5. Unplug only after macOS confirms the drive has been ejected.
 
 `SIGKILL` gives a process no chance to save or clean up. Unsaved work can be lost and a file being written can be damaged.
@@ -49,13 +51,19 @@ The release archive requires:
 - macOS 13 or later
 - Apple Silicon
 
-Download [ReleaseDisk-v0.3.5.dmg](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest/download/ReleaseDisk-v0.3.5.dmg), open it, and drag `ReleaseDisk.app` to `/Applications`.
+Download the DMG from [the latest stable release](https://github.com/hkJerryLeung/ReleaseDisk/releases/latest), open it, and drag `ReleaseDisk.app` to `/Applications`.
 
 ReleaseDisk appears in the menu bar and does not add a Dock icon. Gatekeeper should accept the notarized Developer ID build.
 
+### Checking your version
+
+Open **Settings → Updates** to compare your installed version and build number with the public release. Select **Check for Updates** to refresh the result. Direct builds check at launch and when opening the panel or settings, with an hour between automatic checks.
+
+The updater reads the latest published stable GitHub release. Branch commits, drafts and changes to the build number alone do not trigger an upgrade. A local test build can switch to an official release with the same version number. Direct updates require the exact versioned ZIP and check the app version, bundle identifier and Developer ID signature before replacing the running app.
+
 ## Build from source
 
-Requirements: macOS 13 or later and Xcode Command Line Tools.
+Building requires macOS 13 or later and a Swift 6 toolchain. Install full Xcode for XCTest and Apple notarization.
 
 ```bash
 git clone https://github.com/hkJerryLeung/ReleaseDisk.git
@@ -80,11 +88,20 @@ That build is sandboxed: it lists blockers and can try to eject a drive, but it 
 
 Direct builds write `dist/ReleaseDisk.app`. Mac App Store builds write `dist/mas/ReleaseDisk.app`.
 
+To install locally, run `./scripts/install-local.sh`. The script verifies the staged bundle and backs up the previous application in `dist/Backups/`.
+
+### Packaging a public update
+
+1. Increase both version fields in `Resources/Info.plist`. The short version must exceed the latest public tag.
+2. Run `./scripts/verify.sh`. Set `RELEASEDISK_CAPTURE_SNAPSHOTS=1` for live and sample UI checks. Use only sample grid captures in public documentation.
+3. On the signing Mac, run `./scripts/package-release.sh` with the team's Developer ID Application identity and the `ReleaseDisk` notarytool profile available. Set `NOTARY_PROFILE` to use another configured profile. Packaging stops if the signing or notarization checks fail.
+4. Test the signed ZIP with `RELEASEDISK_TEST_SIGNED_ARCHIVE="$PWD/dist/ReleaseDisk-vX.Y.Z.zip" ./scripts/verify.sh`, substituting the version. Publish the DMG, versioned ZIP and `SHA256SUMS` on a stable release tagged `vX.Y.Z`. Verify the public latest endpoint and test an upgrade from the previous version.
+
 ## Technical notes
 
 - Swift Package Manager
 - SwiftUI and AppKit
-- Local process inspection through `/usr/sbin/lsof`
+- Disk Arbitration and IOKit for local metadata, with up to three simultaneous `/usr/sbin/lsof` inspections and one retry for a failed scan
 - No administrator, root, or Accessibility permission
 - No `killall`, `pkill`, name-based termination, or force eject
 - Developer ID code signing, Hardened Runtime, and Apple notarization in the current public build

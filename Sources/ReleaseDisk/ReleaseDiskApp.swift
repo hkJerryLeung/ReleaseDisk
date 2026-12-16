@@ -26,6 +26,7 @@ final class ReleaseDiskApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updater.checkForUpdates()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
         guard let button = item.button else { return }
@@ -36,6 +37,7 @@ final class ReleaseDiskApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.target = self
         button.action = #selector(togglePanel(_:))
         button.setAccessibilityLabel(menuAccessibilityLabel)
+        button.toolTip = menuAccessibilityLabel
 
         statusUpdates = monitor.objectWillChange
             .merge(with: settings.objectWillChange)
@@ -43,6 +45,7 @@ final class ReleaseDiskApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .sink { [weak self] in
                 guard let self else { return }
                 self.statusItem?.button?.setAccessibilityLabel(self.menuAccessibilityLabel)
+                self.statusItem?.button?.toolTip = self.menuAccessibilityLabel
                 self.settingsWindow?.title = self.settings.localizer.string(.settingsTitle)
             }
     }
@@ -81,6 +84,8 @@ final class ReleaseDiskApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
               let buttonWindow = button.window,
               let screen = buttonWindow.screen ?? NSScreen.main else { return }
 
+        monitor.refresh()
+        updater.checkForUpdates()
         let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
         let frame = PanelSizing.openingFrame(
             for: CGSize(width: settings.panelWidth, height: settings.panelHeight),
@@ -100,6 +105,7 @@ final class ReleaseDiskApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func showSettings() {
+        updater.checkForUpdates()
         panel?.close()
         if settingsWindow == nil {
             let controller = NSHostingController(rootView: SettingsView(settings: settings, updater: updater))
