@@ -28,7 +28,7 @@
 "action.safe_release_help" = "安全地重新启动 %@，释放磁盘的只读占用";
 "accessibility.safe_release" = "安全地重新启动 %@";
 "alert.safe_release.title" = "安全地重新启动 %@？";
-"alert.safe_release.body" = "ReleaseDisk 会重新核对 Finder 的确切身份，并确认所有磁盘占用均为只读，然后发送 SIGTERM。macOS 会自动重新启动 Finder；绝不会使用 SIGKILL。";
+"alert.safe_release.body" = "ReleaseDisk 会重新核对 Finder 的身份，确认所有检测到的外置磁盘均为只读占用后，才会发送 SIGTERM。macOS 会重新启动 Finder。安全释放不会使用 SIGKILL。";
 "alert.safe_release.confirm" = "重新启动 Finder";
 "action.force_quit" = "强制退出";
 "action.force_quit_help" = "立即强制退出 %@（SIGKILL）";
@@ -98,6 +98,8 @@
 "protection.protected_process" = "受保护的 macOS 进程";
 "termination.no_longer_blocking" = "进程已不再占用磁盘";
 "termination.identity_changed" = "进程身份已更改，操作已取消";
+"termination.write_access_changed" = "此进程现在可能正在写入，已取消停止请求。请先保存工作，再查看最新列表。";
+"termination.finder_not_read_only" = "无法确认 Finder 对所有外置磁盘均只有只读占用，已取消重新启动。";
 "termination.preflight_failed" = "停止前无法核对进程身份，操作已取消";
 "termination.signal_sent" = "已发送正常终止请求";
 "termination.force_signal_sent" = "已发送强制退出信号";

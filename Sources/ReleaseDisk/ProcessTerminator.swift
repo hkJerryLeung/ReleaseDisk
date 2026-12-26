@@ -92,12 +92,24 @@ struct ProcessTerminator: Sendable {
                         pid: current.pid,
                         command: current.command,
                         succeeded: false,
-                        message: .protected(.protectedProcess)
+                        message: current.command == "Finder" && !current.hasOnlyReadHandles
+                            ? .finderNotReadOnly : .protected(.protectedProcess)
                     )
                 }
 
             case .safeRelease:
                 break
+            }
+
+            // Stop shows a warning for writers. Do not use a request made
+            // before the process acquired write access as that confirmation.
+            if mode == .normal && !target.isWriting && current.isWriting {
+                return TerminationOutcome(
+                    pid: current.pid,
+                    command: current.command,
+                    succeeded: false,
+                    message: .writeAccessChanged
+                )
             }
 
             guard identityProvider(current.pid) == currentIdentity else {

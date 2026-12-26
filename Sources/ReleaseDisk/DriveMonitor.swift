@@ -242,9 +242,14 @@ final class DriveMonitor: NSObject, ObservableObject {
         ])
     }
 
-    func eject(_ volume: MountedVolume) {
+    func eject(_ volume: MountedVolume, confirmWriting: () -> Bool = { false }) {
         guard ejectingID == nil, busyProcessIDs.isEmpty,
-              let current = panelSnapshot, current.volumes.contains(where: { $0.volume == volume }) else { return }
+              let current = panelSnapshot?.volumes.first(where: { $0.volume == volume }) else { return }
+        if current.writerCount > 0 {
+            // A modal alert can run the event loop. Check the target again afterwards.
+            guard confirmWriting(), ejectingID == nil, busyProcessIDs.isEmpty,
+                  panelSnapshot?.volumes.contains(where: { $0.volume == volume }) == true else { return }
+        }
 
         let target = EjectTarget(volume: volume, displayName: displayName(for: volume))
         ejectingID = volume.id
@@ -329,6 +334,12 @@ final class DriveMonitor: NSObject, ObservableObject {
             }
 
             busyProcessIDs.subtract(uniqueTargets.map(\.pid))
+
+            if case .terminationResults(_, let failures) = status,
+               failures.contains(where: { $0.message == .writeAccessChanged || $0.message == .finderNotReadOnly }) {
+                refresh(queueIfBusy: true)
+                return
+            }
 
             try? await Task.sleep(nanoseconds: 800_000_000)
             refresh(queueIfBusy: true)

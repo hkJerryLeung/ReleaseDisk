@@ -171,6 +171,8 @@ enum L10nKey: String, CaseIterable, Sendable {
     case protectionProtectedProcess = "protection.protected_process"
     case terminationNoLongerBlocking = "termination.no_longer_blocking"
     case terminationIdentityChanged = "termination.identity_changed"
+    case terminationWriteAccessChanged = "termination.write_access_changed"
+    case terminationFinderNotReadOnly = "termination.finder_not_read_only"
     case terminationPreflightFailed = "termination.preflight_failed"
     case terminationSignalSent = "termination.signal_sent"
     case terminationForceSignalSent = "termination.force_signal_sent"
@@ -311,6 +313,10 @@ extension TerminationMessage {
             return localizer.string(.terminationNoLongerBlocking)
         case .identityChanged:
             return localizer.string(.terminationIdentityChanged)
+        case .writeAccessChanged:
+            return localizer.string(.terminationWriteAccessChanged)
+        case .finderNotReadOnly:
+            return localizer.string(.terminationFinderNotReadOnly)
         case .protected(let reason):
             return reason.localized(using: localizer)
         case .preflightFailed:

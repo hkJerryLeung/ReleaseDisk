@@ -221,6 +221,8 @@ enum ProcessTerminationMode: Equatable, Sendable {
 enum TerminationMessage: Equatable, Sendable {
     case noLongerBlocking
     case identityChanged
+    case writeAccessChanged
+    case finderNotReadOnly
     case protected(ProtectionReason)
     case preflightFailed
     case signalSent(ProcessTerminationMode)

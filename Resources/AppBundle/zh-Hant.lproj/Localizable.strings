@@ -28,7 +28,7 @@
 "action.safe_release_help" = "安全地重新啟動 %@，釋放磁碟的唯讀佔用";
 "accessibility.safe_release" = "安全地重新啟動 %@";
 "alert.safe_release.title" = "安全地重新啟動 %@？";
-"alert.safe_release.body" = "ReleaseDisk 會重新核對 Finder 的確實身份，並確認所有磁碟佔用均為唯讀，然後傳送 SIGTERM。macOS 會自動重新啟動 Finder；絕不會使用 SIGKILL。";
+"alert.safe_release.body" = "ReleaseDisk 會重新核對 Finder 的身份，確認所有偵測到的外置磁碟均為唯讀佔用後，才會傳送 SIGTERM。macOS 會重新啟動 Finder。安全釋放不會使用 SIGKILL。";
 "alert.safe_release.confirm" = "重新啟動 Finder";
 "action.force_quit" = "強制結束";
 "action.force_quit_help" = "立即強制結束 %@（SIGKILL）";
@@ -98,6 +98,8 @@
 "protection.protected_process" = "受保護的 macOS 程序";
 "termination.no_longer_blocking" = "程序已不再佔用磁碟";
 "termination.identity_changed" = "程序身份已改變，操作已取消";
+"termination.write_access_changed" = "此程序現在可能正在寫入，已取消停止要求。請先儲存工作，再查看最新清單。";
+"termination.finder_not_read_only" = "未能確認 Finder 對所有外置磁碟均只有唯讀佔用，已取消重新啟動。";
 "termination.preflight_failed" = "停止前未能核對程序身份，操作已取消";
 "termination.signal_sent" = "已傳送正常結束要求";
 "termination.force_signal_sent" = "已傳送強制結束指令";

@@ -21,8 +21,8 @@ External SSDs and HDDs can refuse to eject without telling you which app, termin
 - Click the eject icon to request a normal eject from macOS. An unsuccessful attempt opens the details and rescans.
 - Uses the macOS `lsof` command to identify user-level blockers.
 - Shows the process name, PID, relevant path, and possible write activity.
-- Sends `SIGTERM` when you choose **Stop**.
-- Offers **Safe Release** for verified read-only Finder handles and asks before relaunching Finder.
+- Sends `SIGTERM` when you choose **Stop**. If a process gains write access between the displayed scan and the final check, ReleaseDisk cancels the request so you can review it again.
+- Asks before relaunching Finder with **Safe Release**. Rechecks Finder on all detected external drives and cancels if any handle cannot be verified as read-only. The selected drive must still be present and in use.
 - Sends `SIGKILL` only after confirmation when you choose **Force Quit** or **More actions → Force Quit All**.
 - Revalidates the mount path, device ID, volume UUID where available, PID, process start time, user ID, and executable path before signalling.
 - Shows **Stop** and **Force Quit** for every detected item, including Apple and macOS processes, and attempts the requested signal after identity revalidation.

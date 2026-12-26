@@ -182,6 +182,29 @@ final class TerminationPolicyTests: XCTestCase {
         XCTAssertEqual(result[0].message, .identityChanged)
     }
 
+    func testNewWriteAccessRequiresAnotherReviewBeforeNormalStop() {
+        for origin in [BlockingAccessMode.read, .unknown] {
+            for now in [BlockingAccessMode.write, .readWrite] {
+                let before = makeProcess(pid: 123, command: "Editor", userID: 501,
+                                         executablePath: "/Applications/Editor", accessMode: origin)
+                let writer = makeProcess(pid: 123, command: "Editor", userID: 501,
+                                         executablePath: "/Applications/Editor", accessMode: now)
+                let recorder = SignalRecorder()
+                let terminator = ProcessTerminator(policy: policy, identityProvider: { _ in writer.identity },
+                                                   signalSender: { recorder.send(pid: $0, signal: $1) })
+                let changed = terminator.terminate(targets: [before], verifiedCurrentBlockers: [writer],
+                                                   mode: .normal, requiredVolumeID: "disk-test")
+                XCTAssertEqual(changed.map(\.succeeded), [false])
+                XCTAssertEqual(changed.map(\.message), [.writeAccessChanged])
+                XCTAssertTrue(recorder.signals.isEmpty)
+                let reviewed = terminator.terminate(targets: [writer], verifiedCurrentBlockers: [writer],
+                                                    mode: .normal, requiredVolumeID: "disk-test")
+                XCTAssertEqual(reviewed.map(\.message), [.signalSent(.normal)])
+                XCTAssertEqual(recorder.signals, [SIGTERM])
+            }
+        }
+    }
+
     func testNormalModeSendsSIGTERM() {
         let process = makeProcess(
             pid: 123,

@@ -28,7 +28,7 @@
 "action.safe_release_help" = "%@を安全に再起動して、ドライブの読み取り専用ハンドルを解放";
 "accessibility.safe_release" = "%@を安全に再起動";
 "alert.safe_release.title" = "%@を安全に再起動しますか？";
-"alert.safe_release.body" = "ReleaseDisk は Finder の正確なプロセス情報を再確認し、ドライブの全ハンドルが読み取り専用であることを確認してから SIGTERM を送信します。macOS が Finder を自動的に再起動します。SIGKILL は使用しません。";
+"alert.safe_release.body" = "ReleaseDisk は Finder のプロセスを再確認し、検出したすべての外付けドライブで Finder のアクセスが読み取り専用の場合にのみ SIGTERM を送信します。macOS が Finder を再起動します。安全な解放で SIGKILL は使用しません。";
 "alert.safe_release.confirm" = "Finder を再起動";
 "action.force_quit" = "強制終了";
 "action.force_quit_help" = "%@を直ちに強制終了（SIGKILL）";
@@ -98,6 +98,8 @@
 "protection.protected_process" = "保護対象の macOS プロセス";
 "termination.no_longer_blocking" = "このプロセスはドライブを使用していません";
 "termination.identity_changed" = "プロセスが入れ替わったため、操作を中止しました";
+"termination.write_access_changed" = "書き込みが始まった可能性があるため、停止を取り消しました。作業内容を保存し、更新後の一覧を確認してください。";
+"termination.finder_not_read_only" = "すべての外付けドライブで読み取り専用と確認できなかったため、Finder の再起動を取り消しました。";
 "termination.preflight_failed" = "停止前にプロセスを確認できなかったため、操作を中止しました";
 "termination.signal_sent" = "通常の終了要求を送信しました";
 "termination.force_signal_sent" = "強制終了シグナルを送信しました";

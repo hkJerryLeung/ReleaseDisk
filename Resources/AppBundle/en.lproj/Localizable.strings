@@ -28,7 +28,7 @@
 "action.safe_release_help" = "Safely relaunch %@ to release read-only drive handles";
 "accessibility.safe_release" = "Safely relaunch %@";
 "alert.safe_release.title" = "Safely relaunch %@?";
-"alert.safe_release.body" = "ReleaseDisk will recheck the exact Finder process and confirm every drive handle is read-only, then send SIGTERM. macOS will relaunch Finder automatically. SIGKILL is never used.";
+"alert.safe_release.body" = "ReleaseDisk will check Finder’s identity and confirm read-only access on all detected external drives before sending SIGTERM. macOS will restart Finder. ReleaseDisk never uses SIGKILL for Safe Release.";
 "alert.safe_release.confirm" = "Relaunch Finder";
 "action.force_quit" = "Force Quit";
 "action.force_quit_help" = "Immediately force quit %@ (SIGKILL)";
@@ -98,6 +98,8 @@
 "protection.protected_process" = "Protected macOS process";
 "termination.no_longer_blocking" = "The process is no longer using the drive";
 "termination.identity_changed" = "The process changed. Action cancelled.";
+"termination.write_access_changed" = "This process may now be writing. Stop cancelled. Save your work and review the updated list.";
+"termination.finder_not_read_only" = "Couldn’t verify read-only access on every external drive. Finder restart cancelled.";
 "termination.preflight_failed" = "Couldn’t verify the process before stopping it. Action cancelled.";
 "termination.signal_sent" = "Normal quit request sent";
 "termination.force_signal_sent" = "Force quit signal sent";

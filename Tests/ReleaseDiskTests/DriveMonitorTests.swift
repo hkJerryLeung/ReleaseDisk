@@ -271,6 +271,39 @@ final class DriveMonitorTests: XCTestCase {
     }
 
     @MainActor
+    func testEjectChecksTheLatestWriteWarningEvenIfTheCardWasReadOnly() async throws {
+        let volume = testVolume
+        let idle = VolumeInspection(volume: volume, blockers: [])
+        let writer = BlockingProcess(
+            pid: 34, command: "Editor", userID: 501,
+            files: [BlockingFile(path: volume.mountPath + "/Film", descriptor: "5", accessMode: .write)],
+            volumeIDs: [volume.id], identity: nil
+        )
+        let busy = VolumeInspection(volume: volume, blockers: [writer])
+        let requests = ScanRequests()
+        let monitor = DriveMonitor(scan: { previous, _ in
+            let number = requests.record(previous)
+            let items = number == 1 ? [idle] : (number == 2 ? [busy] : [])
+            return InspectionSnapshot(volumes: items, scannedAt: Date(), scanFailures: [])
+        }, requestEject: { XCTAssertEqual($0, volume) })
+        try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+        let card = try XCTUnwrap(monitor.panelSnapshot?.volumes.first)
+        XCTAssertEqual(card.writerCount, 0)
+        monitor.refresh()
+        try await waitUntil { !monitor.isScanning }
+        var prompts = 0
+        monitor.eject(card.volume) { prompts += 1; return false }
+        XCTAssertEqual(prompts, 1)
+        XCTAssertNil(monitor.ejectingID)
+        XCTAssertNil(monitor.status)
+        monitor.eject(card.volume) { prompts += 1; return true }
+        try await waitUntil { monitor.ejectingID == nil && !monitor.isScanning }
+        XCTAssertEqual(prompts, 2)
+        XCTAssertEqual(requests.values.count, 3)
+        if case .ejected = monitor.status {} else { XCTFail("Expected confirmed eject") }
+    }
+
+    @MainActor
     func testEjectDoesNotBlockPanelOrRepeatAndAlwaysRescans() async throws {
         let volume = testVolume
         for succeeds in [true, false] {

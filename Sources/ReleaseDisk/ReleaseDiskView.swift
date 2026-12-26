@@ -438,10 +438,11 @@ private struct VolumeCard: View {
     }
 
     private func tryEject() {
-        if isWriting && !confirmDriveAction(
-            title: localizer.format(.ejectConfirmTitle, displayName),
-            body: localizer.string(.ejectConfirmBody), action: localizer.string(.eject), localizer: localizer
-        ) { return }
-        monitor.eject(volume)
+        monitor.eject(volume) {
+            confirmDriveAction(
+                title: localizer.format(.ejectConfirmTitle, displayName),
+                body: localizer.string(.ejectConfirmBody), action: localizer.string(.eject), localizer: localizer
+            )
+        }
     }
 }
