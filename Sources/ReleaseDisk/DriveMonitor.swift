@@ -84,29 +84,33 @@ final class DriveMonitor: NSObject, ObservableObject {
         }
 
         isScanning = true
-        presentedError = nil
 
         Task {
-            let partialSnapshot = await inspect()
-            let failed = partialSnapshot?.scanFailures.isEmpty != true
-            if failed && !scanRequested {
-                try? await Task.sleep(for: .milliseconds(400))
-                if !scanRequested {
-                    _ = await inspect(retrying: partialSnapshot)
-                }
-            }
-
-            isScanning = false
-            if scanRequested {
+            repeat {
+                guard ejectingID == nil else { break }
                 scanRequested = false
-                refresh()
-            }
+                presentedError = nil
+                let partialSnapshot = await inspect()
+                let failed = partialSnapshot?.scanFailures.isEmpty != true
+                if failed && canPublishScan {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if canPublishScan {
+                        _ = await inspect(retrying: partialSnapshot)
+                    }
+                }
+            } while scanRequested && ejectingID == nil
+            isScanning = false
         }
     }
+
+    // A queued disk change supersedes the whole in-flight result, including
+    // any error. An eject always requests a fresh scan when it finishes.
+    private var canPublishScan: Bool { !scanRequested && ejectingID == nil }
 
     private func inspect(retrying previous: InspectionSnapshot? = nil) async -> InspectionSnapshot? {
         do {
             let result = try await scan(previous)
+            guard canPublishScan else { return nil }
 
             snapshot = result
             // Never show a previous success beside a mounted drive of the same name.
@@ -118,6 +122,7 @@ final class DriveMonitor: NSObject, ObservableObject {
             presentedError = failures.isEmpty ? nil : .driveScanFailures(failures)
             return result
         } catch {
+            guard canPublishScan else { return nil }
             snapshot = nil
             presentedError = MonitorError(error)
             return nil
@@ -190,6 +195,13 @@ final class DriveMonitor: NSObject, ObservableObject {
                 try await Task.detached(priority: .userInitiated) {
                     try requestEject(volume)
                 }.value
+                if let previous = snapshot {
+                    snapshot = InspectionSnapshot(
+                        volumes: previous.volumes.filter { $0.volume != volume },
+                        scannedAt: previous.scannedAt,
+                        scanFailures: previous.scanFailures
+                    )
+                }
                 status = .ejected(volume.name)
             } catch {
                 status = .ejectFailed(volume.name)

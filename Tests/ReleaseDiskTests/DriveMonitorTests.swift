@@ -4,6 +4,121 @@ import XCTest
 
 final class DriveMonitorTests: XCTestCase {
     @MainActor
+    func testSupersededResultsAndErrorsCannotReplaceTheLastSnapshot() async throws {
+        let volume = testVolume
+        let old = VolumeInspection(volume: volume, blockers: [])
+        for throwsError in [false, true] {
+            let requests = ScanRequests()
+            let stale = AsyncStream<Void>.makeStream()
+            let fresh = AsyncStream<Void>.makeStream()
+            defer {
+                stale.continuation.finish()
+                fresh.continuation.finish()
+            }
+            let monitor = DriveMonitor(scan: { previous in
+                let number = requests.record(previous)
+                if number == 2 {
+                    for await _ in stale.stream {}
+                    if throwsError { throw POSIXError(.ENODEV) }
+                }
+                if number == 3 {
+                    for await _ in fresh.stream {}
+                }
+                return InspectionSnapshot(volumes: number == 1 ? [old] : [],
+                                          scannedAt: Date(timeIntervalSince1970: Double(number)), scanFailures: [])
+            })
+            try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+            monitor.refresh()
+            try await waitUntil { requests.values.count == 2 }
+            monitor.refresh(queueIfBusy: true)
+            monitor.refresh(queueIfBusy: true)
+            stale.continuation.finish()
+            try await waitUntil { requests.values.count == 3 }
+            XCTAssertEqual(monitor.snapshot?.volumes, [old])
+            XCTAssertNil(monitor.presentedError)
+            fresh.continuation.finish()
+            try await waitUntil { !monitor.isScanning }
+            XCTAssertEqual(monitor.snapshot?.volumes, [])
+            XCTAssertEqual(requests.values.count, 3)
+        }
+    }
+
+    @MainActor
+    func testPreEjectScanCannotRestoreEjectedDriveOrClearSuccess() async throws {
+        let volume = testVolume
+        let old = VolumeInspection(volume: volume, blockers: [])
+        let requests = ScanRequests()
+        let stale = AsyncStream<Void>.makeStream()
+        let fresh = AsyncStream<Void>.makeStream()
+        defer {
+            stale.continuation.finish()
+            fresh.continuation.finish()
+        }
+        let monitor = DriveMonitor(scan: { previous in
+            let number = requests.record(previous)
+            if number == 2 {
+                for await _ in stale.stream {}
+            }
+            if number == 3 {
+                for await _ in fresh.stream {}
+            }
+            return InspectionSnapshot(volumes: number < 3 ? [old] : [], scannedAt: Date(), scanFailures: [])
+        }, requestEject: { XCTAssertEqual($0, volume) })
+        try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+        monitor.refresh()
+        try await waitUntil { requests.values.count == 2 }
+        monitor.eject(volume)
+        try await waitUntil { monitor.ejectingID == nil }
+        stale.continuation.finish()
+        try await waitUntil { requests.values.count == 3 }
+        XCTAssertEqual(monitor.snapshot?.volumes, [])
+        if case .ejected = monitor.status {} else { XCTFail("Success was cleared by the older scan") }
+        fresh.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(requests.values.count, 3)
+        if case .ejected = monitor.status {} else { XCTFail("Missing eject confirmation") }
+    }
+
+    @MainActor
+    func testMountChangeDuringRetryStartsFreshWithoutPublishingTheRetry() async throws {
+        let volume = testVolume
+        let item = VolumeInspection(volume: volume, blockers: [])
+        let failure = DriveScanFailure(mount: MountedDisk(path: "/Volumes/Slow", devicePath: "/dev/disk22"),
+                                      cause: .command(.timedOut("lsof")))
+        let requests = ScanRequests()
+        let retry = AsyncStream<Void>.makeStream()
+        let fresh = AsyncStream<Void>.makeStream()
+        defer {
+            retry.continuation.finish()
+            fresh.continuation.finish()
+        }
+        let monitor = DriveMonitor(scan: { previous in
+            switch requests.record(previous) {
+            case 1:
+                return InspectionSnapshot(volumes: [item], scannedAt: Date(), scanFailures: [failure])
+            case 2:
+                for await _ in retry.stream {}
+                throw POSIXError(.ENOENT)
+            default:
+                for await _ in fresh.stream {}
+                return InspectionSnapshot(volumes: [item], scannedAt: Date(), scanFailures: [])
+            }
+        })
+        try await waitUntil { requests.values.count == 2 }
+        XCTAssertNotNil(monitor.presentedError)
+        XCTAssertEqual(requests.values.last.flatMap { $0 }?.volumes, [item])
+        monitor.refresh(queueIfBusy: true)
+        retry.continuation.finish()
+        try await waitUntil { requests.values.count == 3 }
+        XCTAssertNil(requests.values.last.flatMap { $0 })
+        XCTAssertNil(monitor.presentedError)
+        XCTAssertEqual(monitor.snapshot?.volumes, [item])
+        fresh.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertTrue(monitor.snapshot?.scanFailures.isEmpty == true)
+    }
+
+    @MainActor
     func testDiskChangesDuringScanCoalesceIntoOneFollowUp() async throws {
         let requests = ScanRequests()
         let firstScanGate = AsyncStream<Void>.makeStream()
