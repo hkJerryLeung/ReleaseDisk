@@ -16,7 +16,7 @@ enum DriveFilter: CaseIterable {
         switch self {
         case .all: return true
         case .busy: return !inspection.blockers.isEmpty
-        case .writing: return inspection.blockers.contains(where: \.isWriting)
+        case .writing: return inspection.writerCount > 0
         }
     }
 }
@@ -137,7 +137,7 @@ struct ReleaseDiskView: View {
     private var filters: some View {
         HStack(spacing: 3) {
             ForEach(DriveFilter.allCases, id: \.self) { option in
-                let count = volumes.filter(option.includes).count
+                let count = volumes.reduce(0) { $0 + (option.includes($1) ? 1 : 0) }
                 let selected = filter == option
                 Button { filter = option } label: {
                     HStack(spacing: 6) {
@@ -323,7 +323,7 @@ private struct VolumeCard: View {
     @State private var isHovered = false
 
     private var volume: MountedVolume { inspection.volume }
-    private var isWriting: Bool { inspection.blockers.contains(where: \.isWriting) }
+    private var isWriting: Bool { inspection.writerCount > 0 }
     private var isEjecting: Bool { monitor.ejectingID == volume.id }
 
     var body: some View {
@@ -409,7 +409,7 @@ private struct VolumeCard: View {
     private var status: String {
         if isEjecting { return localizer.string(.eject) + "…" }
         if inspection.blockers.isEmpty { return localizer.string(.noHandles) }
-        let writers = inspection.blockers.filter(\.isWriting).count
+        let writers = inspection.writerCount
         return writers > 0 ? localizer.format(.writeCount, writers)
             : localizer.format(.activeCount, inspection.blockers.count)
     }

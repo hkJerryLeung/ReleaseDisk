@@ -78,14 +78,7 @@ struct LockScanner: Sendable {
         }
 
         return byPID.values.map { blocker in
-            BlockingProcess(
-                pid: blocker.pid,
-                command: blocker.command,
-                userID: blocker.userID,
-                files: blocker.files,
-                volumeIDs: blocker.volumeIDs,
-                identity: processInspector.identity(for: blocker.pid)
-            )
+            blocker.withIdentity(processInspector.identity(for: blocker.pid))
         }
         .sorted {
             if $0.command.localizedCaseInsensitiveCompare($1.command) == .orderedSame {

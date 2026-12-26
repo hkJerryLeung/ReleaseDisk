@@ -49,13 +49,14 @@ struct VolumeDetails: View {
                 .accessibilityLabel(localizer.format(.revealInFinderAccessibility, volume.name))
                 Menu {
                     Button(localizer.string(.copyPath)) { copyPath(volume.mountPath) }
-                    if AppDistribution.allowsProcessTermination && !eligibleBlockers.isEmpty {
+                    let count = AppDistribution.allowsProcessTermination ? eligibleCount : 0
+                    if count > 0 {
                         Divider()
                         Button(localizer.string(.forceQuitAll), role: .destructive) {
                             confirmForceTerminateAll()
                         }
                         .disabled(monitor.ejectingID != nil || !monitor.busyProcessIDs.isEmpty)
-                        .help(localizer.format(.forceQuitAllHelp, eligibleBlockers.count, volume.name))
+                        .help(localizer.format(.forceQuitAllHelp, count, volume.name))
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 30, height: 30)
@@ -89,11 +90,12 @@ struct VolumeDetails: View {
         }
     }
 
-    private var eligibleBlockers: [BlockingProcess] {
-        inspection.blockers.filter { monitor.eligibility(of: $0).allowsTerminationAttempt }
+    private var eligibleCount: Int {
+        inspection.blockers.reduce(0) { $0 + (monitor.eligibility(of: $1).allowsTerminationAttempt ? 1 : 0) }
     }
 
     private func confirmForceTerminateAll() {
+        let eligibleBlockers = inspection.blockers.filter { monitor.eligibility(of: $0).allowsTerminationAttempt }
         let names = eligibleBlockers.prefix(8).map(\.command).joined(separator: ", ")
         if confirmDriveAction(
             title: localizer.format(.forceQuitAllConfirmTitle, eligibleBlockers.count, volume.name),
@@ -112,11 +114,7 @@ private struct ProcessRow: View {
     let localizer: Localizer
 
     private var eligibility: TerminationEligibility { monitor.eligibility(of: blocker) }
-    private var file: BlockingFile? {
-        blocker.files.first(where: { $0.accessMode.isWriting })
-            ?? blocker.files.first(where: \.isWorkingDirectory)
-            ?? blocker.files.first
-    }
+    private var file: BlockingFile? { blocker.displayFile }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -157,8 +155,9 @@ private struct ProcessRow: View {
                             }
                         }
                     }
-                if !annotations.isEmpty {
-                    Text(annotations.joined(separator: " · "))
+                let labels = annotations
+                if !labels.isEmpty {
+                    Text(labels.joined(separator: " · "))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(blocker.isWriting ? WWTTheme.danger : WWTTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -90,14 +90,51 @@ struct BlockingProcess: Identifiable, Hashable, Sendable {
     let userID: UInt32
     let files: [BlockingFile]
     let volumeIDs: Set<String>
-    let identity: ProcessIdentity?
+    private(set) var identity: ProcessIdentity?
+    private let displayIndex: Int
+    let isWriting: Bool
+    let hasOnlyReadHandles: Bool
+
+    init(pid: Int32, command: String, userID: UInt32, files: [BlockingFile],
+         volumeIDs: Set<String>, identity: ProcessIdentity?) {
+        self.pid = pid
+        self.command = command
+        self.userID = userID
+        self.files = files
+        self.volumeIDs = volumeIDs
+        self.identity = identity
+
+        // Handles are immutable for this scan. Prefer the first writer, then
+        // the working directory, then the first file in the original order.
+        var directory: Int?
+        var writer: Int?
+        var readOnly = !files.isEmpty
+        for index in files.indices {
+            let mode = files[index].accessMode
+            if mode != .read { readOnly = false }
+            if mode.isWriting {
+                writer = index
+                break
+            }
+            if directory == nil && files[index].isWorkingDirectory { directory = index }
+        }
+        displayIndex = writer ?? directory ?? 0
+        isWriting = writer != nil
+        hasOnlyReadHandles = readOnly
+    }
+
+    func withIdentity(_ identity: ProcessIdentity?) -> Self {
+        var copy = self
+        copy.identity = identity
+        return copy
+    }
+
+    var displayFile: BlockingFile? {
+        files.isEmpty ? nil : files[displayIndex]
+    }
 
     var paths: [String] {
         files.map(\.path)
-    }
-
-    var isWriting: Bool {
-        files.contains { $0.accessMode.isWriting }
     }
 
     var hasWorkingDirectory: Bool {
@@ -114,6 +151,13 @@ struct VolumeInspection: Identifiable, Hashable, Sendable {
 
     let volume: MountedVolume
     let blockers: [BlockingProcess]
+    let writerCount: Int
+
+    init(volume: MountedVolume, blockers: [BlockingProcess]) {
+        self.volume = volume
+        self.blockers = blockers
+        writerCount = blockers.reduce(0) { $0 + ($1.isWriting ? 1 : 0) }
+    }
 }
 
 struct TerminationScope: Equatable, Sendable {

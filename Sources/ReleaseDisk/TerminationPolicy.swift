@@ -83,8 +83,7 @@ struct TerminationPolicy: Sendable {
 
         if process.command == "Finder",
            identity.executablePath == Self.finderExecutablePath,
-           !process.files.isEmpty,
-           process.files.allSatisfy({ $0.accessMode == .read })
+           process.hasOnlyReadHandles
         {
             return .safeRelease
         }
