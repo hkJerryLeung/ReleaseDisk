@@ -19,62 +19,68 @@ struct LsofParser: Sendable {
         var currentDescriptor = ""
         var currentAccessMode = BlockingAccessMode.unknown
 
-        for rawField in output.split(separator: 0, omittingEmptySubsequences: true) {
-            var decoded = String(decoding: rawField, as: UTF8.self)
-            while decoded.first == "\n" || decoded.first == "\r" {
-                decoded.removeFirst()
-            }
+        // lsof -F0 separates fields with NUL and records with a line break.
+        // Walk the original buffer once instead of allocating a Data slice
+        // for every field of every open file. Values can contain newlines.
+        output.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var start = 0
+            while start < bytes.count {
+                let end = bytes[start...].firstIndex(of: 0) ?? bytes.count
+                let fieldStart = start
+                start = end + 1
 
-            guard let field = decoded.first else {
-                continue
-            }
+                var key = fieldStart
+                while key < end, bytes[key] == 10 || bytes[key] == 13 {
+                    key += 1
+                }
+                guard key < end else { continue }
+                let value = String(decoding: bytes[(key + 1)..<end], as: UTF8.self)
 
-            let value = String(decoded.dropFirst())
+                switch bytes[key] {
+                case UInt8(ascii: "p"):
+                    guard let pid = Int32(value) else {
+                        currentPID = nil
+                        continue
+                    }
+                    currentPID = pid
+                    if builders[pid] == nil {
+                        builders[pid] = Builder(pid: pid)
+                    }
+                    currentDescriptor = ""
+                    currentAccessMode = .unknown
 
-            switch field {
-            case "p":
-                guard let pid = Int32(value) else {
-                    currentPID = nil
+                case UInt8(ascii: "c"):
+                    guard let pid = currentPID else { continue }
+                    builders[pid]?.command = value
+
+                case UInt8(ascii: "u"):
+                    guard let pid = currentPID, let userID = UInt32(value) else { continue }
+                    builders[pid]?.userID = userID
+
+                case UInt8(ascii: "f"):
+                    currentDescriptor = value
+                    currentAccessMode = .unknown
+
+                case UInt8(ascii: "a"):
+                    currentAccessMode = BlockingAccessMode(lsofValue: value)
+
+                case UInt8(ascii: "n"):
+                    guard let pid = currentPID else { continue }
+
+                    for volume in volumes where Self.path(value, isInside: volume.mountPath) {
+                        builders[pid]?.files.insert(
+                            BlockingFile(
+                                path: value,
+                                descriptor: currentDescriptor,
+                                accessMode: currentAccessMode
+                            )
+                        )
+                        builders[pid]?.volumeIDs.insert(volume.id)
+                    }
+
+                default:
                     continue
                 }
-                currentPID = pid
-                if builders[pid] == nil {
-                    builders[pid] = Builder(pid: pid)
-                }
-                currentDescriptor = ""
-                currentAccessMode = .unknown
-
-            case "c":
-                guard let pid = currentPID else { continue }
-                builders[pid]?.command = value
-
-            case "u":
-                guard let pid = currentPID, let userID = UInt32(value) else { continue }
-                builders[pid]?.userID = userID
-
-            case "f":
-                currentDescriptor = value
-                currentAccessMode = .unknown
-
-            case "a":
-                currentAccessMode = BlockingAccessMode(lsofValue: value)
-
-            case "n":
-                guard let pid = currentPID else { continue }
-
-                for volume in volumes where Self.path(value, isInside: volume.mountPath) {
-                    builders[pid]?.files.insert(
-                        BlockingFile(
-                            path: value,
-                            descriptor: currentDescriptor,
-                            accessMode: currentAccessMode
-                        )
-                    )
-                    builders[pid]?.volumeIDs.insert(volume.id)
-                }
-
-            default:
-                continue
             }
         }
 
@@ -98,10 +104,8 @@ struct LsofParser: Sendable {
             )
         }
         .sorted {
-            if $0.command.localizedCaseInsensitiveCompare($1.command) == .orderedSame {
-                return $0.pid < $1.pid
-            }
-            return $0.command.localizedCaseInsensitiveCompare($1.command) == .orderedAscending
+            let order = $0.command.localizedCaseInsensitiveCompare($1.command)
+            return order == .orderedSame ? $0.pid < $1.pid : order == .orderedAscending
         }
     }
 

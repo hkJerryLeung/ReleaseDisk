@@ -59,7 +59,7 @@ final class DriveMonitor: NSObject, ObservableObject {
     }
 
     var totalBlockerCount: Int {
-        snapshot?.allBlockers.count ?? 0
+        snapshot?.uniqueBlockerCount ?? 0
     }
 
     func eligibility(of process: BlockingProcess) -> TerminationEligibility {

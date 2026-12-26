@@ -137,19 +137,20 @@ struct InspectionSnapshot: Sendable {
     let scannedAt: Date
     let scanFailures: [DriveScanFailure]
 
-    var allBlockers: [BlockingProcess] {
-        var byPID: [Int32: BlockingProcess] = [:]
+    let uniqueBlockerCount: Int
+
+    init(volumes: [VolumeInspection], scannedAt: Date, scanFailures: [DriveScanFailure]) {
+        self.volumes = volumes
+        self.scannedAt = scannedAt
+        self.scanFailures = scanFailures
+        // The menu only needs a count. A process can hold files on several drives.
+        var pids = Set<Int32>()
         for inspection in volumes {
             for blocker in inspection.blockers {
-                byPID[blocker.pid] = blocker
+                pids.insert(blocker.pid)
             }
         }
-        return byPID.values.sorted {
-            if $0.command.localizedCaseInsensitiveCompare($1.command) == .orderedSame {
-                return $0.pid < $1.pid
-            }
-            return $0.command.localizedCaseInsensitiveCompare($1.command) == .orderedAscending
-        }
+        uniqueBlockerCount = pids.count
     }
 }
 

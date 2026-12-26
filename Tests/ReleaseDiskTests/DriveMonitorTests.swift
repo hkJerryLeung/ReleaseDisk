@@ -108,6 +108,33 @@ final class DriveMonitorTests: XCTestCase {
         XCTAssertNil(monitor.ejectingID)
     }
 
+    @MainActor
+    func testMenuCountDeduplicatesProcessesAcrossDrivesAndResetsAfterRescan() async throws {
+        let first = testVolume
+        let second = MountedVolume(id: "disk99s2", name: "Media", mountPath: "/Volumes/Media",
+                                   deviceIdentifier: "disk99s2", storageKind: .solidState, busProtocol: "USB",
+                                   filesystem: "apfs", totalSize: nil)
+        let processes = LsofParser().parse(Data((
+            "p41\0cEditor\0u501\0\nf3\0ar\0n/Volumes/Demo/one\0\n" +
+            "f4\0aw\0n/Volumes/Media/two\0\n" +
+            "p42\0cEditor\0u501\0\nf5\0ar\0n/Volumes/Media/other\0\n"
+        ).utf8), volumes: [first, second])
+        let inspections = [first, second].map { drive in
+            VolumeInspection(volume: drive, blockers: processes.filter { $0.blocks(volume: drive) })
+        }
+        XCTAssertEqual(inspections.map { $0.blockers.count }, [1, 2])
+        let requests = ScanRequests()
+        let monitor = DriveMonitor(scan: { previous in
+            let volumes = requests.record(previous) == 1 ? inspections : []
+            return InspectionSnapshot(volumes: volumes, scannedAt: Date(), scanFailures: [])
+        })
+        try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+        XCTAssertEqual(monitor.totalBlockerCount, 2)
+        monitor.refresh()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(monitor.totalBlockerCount, 0)
+    }
+
     private var testVolume: MountedVolume {
         MountedVolume(id: "disk99s1", name: "Demo", mountPath: "/Volumes/Demo",
                       deviceIdentifier: "disk99s1", storageKind: .solidState, busProtocol: "USB",

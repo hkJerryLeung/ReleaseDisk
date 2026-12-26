@@ -86,4 +86,59 @@ final class LsofParserTests: XCTestCase {
             LsofParser().parse(output, volumes: [workVolume]).isEmpty
         )
     }
+
+    func testReadsSlicedDataWithRecordLineEndingsAndAnUnterminatedFinalField() throws {
+        let file = "/Volumes/Work SSD/鏡頭\r\n多語言 🎥.mov"
+        let padded = Data((
+            "paddingp20\0cColour\0u502\0\r\nf3\0ar\0n/Volumes/Work SSD/a\0" +
+            "\r\np21\0cEditor\0u501\0\r\nf12\0aw\0n\(file)"
+        ).utf8)
+        let data = padded.dropFirst(7)
+        let blockers = LsofParser().parse(data, volumes: [workVolume])
+        XCTAssertEqual(blockers.map(\.pid), [20, 21])
+        let editor = try XCTUnwrap(blockers.first { $0.pid == 21 })
+        XCTAssertEqual(editor.userID, 501)
+        XCTAssertEqual(editor.files, [
+            BlockingFile(path: file, descriptor: "12", accessMode: .write)
+        ])
+        XCTAssertFalse(try XCTUnwrap(blockers.first { $0.pid == 20 }).isWriting)
+    }
+
+    func testSkipsEmptyAndUnrelatedFieldsAndResetsAtProcessBoundaries() throws {
+        let parser = LsofParser()
+        XCTAssertTrue(parser.parse(Data(), volumes: [workVolume]).isEmpty)
+        let output = Data((
+            "\0\0\n\0p17\0u501\0cApp\0R1\0fcwd\0aw\0n/Volumes/Work SSD\0\n" +
+            "pinvalid\0cOther\0f8\0n/Volumes/Work SSD/ignored\0\n" +
+            "p18\0f5\0xignored\0n/Volumes/Work SSD/Read me\0\n" +
+            "f5\0n/Volumes/Work SSD/Read me\0\0"
+        ).utf8)
+        let blockers = parser.parse(output, volumes: [workVolume])
+        XCTAssertEqual(blockers.count, 2)
+        let first = try XCTUnwrap(blockers.first { $0.pid == 17 })
+        XCTAssertEqual(first.paths, [workVolume.mountPath])
+        XCTAssertTrue(first.hasWorkingDirectory)
+        XCTAssertTrue(first.isWriting)
+        let second = try XCTUnwrap(blockers.first { $0.pid == 18 })
+        XCTAssertEqual(second.command, "PID 18")
+        XCTAssertEqual(second.files, [
+            BlockingFile(path: "/Volumes/Work SSD/Read me", descriptor: "5", accessMode: .unknown)
+        ])
+    }
+
+    func testLargeScanPreservesEveryDescriptorAndOnlyIncludesTheSelectedDrive() throws {
+        let count = 10_000
+        var data = Data("p42\0cEditor\0u501\0\n".utf8)
+        for i in 0..<count {
+            data.append(contentsOf: "f\(i)\0ar\0n/Volumes/Work SSD/Clip \(i).mov\0\n".utf8)
+            data.append(contentsOf: "f\(i + count)\0aw\0n/Volumes/Work SSD Archive/Clip \(i).mov\0\n".utf8)
+        }
+        let blockers = LsofParser().parse(data, volumes: [workVolume])
+        XCTAssertEqual(blockers.count, 1)
+        let editor = try XCTUnwrap(blockers.first)
+        XCTAssertEqual(editor.files.count, count)
+        XCTAssertEqual(Set(editor.files.map(\.descriptor)), Set((0..<count).map(String.init)))
+        XCTAssertFalse(editor.isWriting)
+        XCTAssertEqual(editor.volumeIDs, [workVolume.id])
+    }
 }
