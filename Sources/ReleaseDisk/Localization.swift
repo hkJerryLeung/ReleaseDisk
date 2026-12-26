@@ -390,12 +390,12 @@ extension MonitorStatus {
                 succeeded,
                 failureNames
             )
-        case .ejecting(let name):
-            return localizer.format(.statusEjecting, name)
-        case .ejected(let name):
-            return localizer.format(.statusEjected, name)
-        case .ejectFailed(let name):
-            return localizer.format(.statusEjectFailed, name)
+        case .ejecting(let target):
+            return localizer.format(.statusEjecting, target.displayName)
+        case .ejected(let target):
+            return localizer.format(.statusEjected, target.displayName)
+        case .ejectFailed(let target):
+            return localizer.format(.statusEjectFailed, target.displayName)
         }
     }
 }

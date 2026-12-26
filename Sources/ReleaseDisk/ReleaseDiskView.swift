@@ -26,9 +26,9 @@ struct ReleaseDiskView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updater: AppUpdater
     var openSettings: () -> Void = {}
-    @State private var expandedVolumeIDs = Set<String>()
+    @State private var expandedVolumes = Set<VolumeScope>()
     @State private var filter = DriveFilter.all
-    @State private var scrollToVolumeID: String?
+    @State private var scrollToVolume: VolumeScope?
 
     private var localizer: Localizer { settings.localizer }
     private var volumes: [VolumeInspection] { monitor.snapshot?.volumes ?? [] }
@@ -63,17 +63,16 @@ struct ReleaseDiskView: View {
                 .allowsHitTesting(false)
         }
         .preferredColorScheme(.dark)
-        .onChange(of: volumes.map(\.id)) { ids in
-            expandedVolumeIDs.formIntersection(ids)
-            if ids.isEmpty { filter = .all }
+        .onChange(of: volumes.map(\.scope)) { scopes in
+            expandedVolumes.formIntersection(scopes)
+            if scopes.isEmpty { filter = .all }
         }
-        .onChange(of: monitor.ejectingID) { id in
-            if id == nil, case .ejectFailed(let name) = monitor.status,
-               let volume = volumes.first(where: { $0.volume.name == name }) {
-                filter = .all
-                expandedVolumeIDs.insert(volume.id)
-                scrollToVolumeID = volume.id
-            }
+        .onReceive(monitor.$status) { status in
+            guard case .ejectFailed(let target) = status,
+                  let item = volumes.first(where: { $0.scope.matches(target.volume) }) else { return }
+            filter = .all
+            expandedVolumes.insert(item.scope)
+            scrollToVolume = item.scope
         }
     }
 
@@ -223,23 +222,23 @@ struct ReleaseDiskView: View {
                         ForEach(Array(stride(from: 0, to: visible.count, by: columns)), id: \.self) { start in
                             let row = visible[start..<min(start + columns, visible.count)]
                             HStack(spacing: spacing) {
-                                ForEach(row) { inspection in
+                                ForEach(row, id: \.scope) { inspection in
                                     VolumeCard(
                                         inspection: inspection, monitor: monitor, localizer: localizer,
-                                        isExpanded: expandedVolumeIDs.contains(inspection.id)
+                                        isExpanded: expandedVolumes.contains(inspection.scope)
                                     ) {
-                                        if expandedVolumeIDs.remove(inspection.id) == nil {
-                                            expandedVolumeIDs.subtract(row.map(\.id))
-                                            expandedVolumeIDs.insert(inspection.id)
-                                            scrollToVolumeID = inspection.id
+                                        if expandedVolumes.remove(inspection.scope) == nil {
+                                            expandedVolumes.subtract(row.map(\.scope))
+                                            expandedVolumes.insert(inspection.scope)
+                                            scrollToVolume = inspection.scope
                                         }
                                     }
                                     .frame(width: cellWidth)
                                 }
                             }
                             .id("row-\(start)")
-                            ForEach(row) { inspection in
-                                if expandedVolumeIDs.contains(inspection.id) {
+                            ForEach(row, id: \.scope) { inspection in
+                                if expandedVolumes.contains(inspection.scope) {
                                     VolumeDetails(inspection: inspection, monitor: monitor, localizer: localizer)
                                 }
                             }
@@ -249,10 +248,10 @@ struct ReleaseDiskView: View {
                     .padding(12)
                 }
                 .id(filter)
-                .onChange(of: scrollToVolumeID) { id in
-                    guard let id else { return }
-                    scrollToVolumeID = nil
-                    if let index = visible.firstIndex(where: { $0.id == id }) {
+                .onChange(of: scrollToVolume) { scope in
+                    guard let scope else { return }
+                    scrollToVolume = nil
+                    if let index = visible.firstIndex(where: { $0.scope == scope }) {
                         proxy.scrollTo("row-\(index / columns * columns)", anchor: .top)
                     }
                 }
@@ -323,6 +322,7 @@ private struct VolumeCard: View {
     @State private var isHovered = false
 
     private var volume: MountedVolume { inspection.volume }
+    private var displayName: String { monitor.snapshot?.displayName(for: volume) ?? volume.name }
     private var isWriting: Bool { inspection.writerCount > 0 }
     private var isEjecting: Bool { monitor.ejectingID == volume.id }
 
@@ -331,7 +331,7 @@ private struct VolumeCard: View {
             Button(action: toggle) {
                 VStack(alignment: .leading, spacing: 9) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(volume.name)
+                        Text(displayName)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(WWTTheme.textPrimary)
                             .truncationMode(.middle)
@@ -368,8 +368,8 @@ private struct VolumeCard: View {
             }
             .buttonStyle(.plain)
             .onHover { isHovered = $0 }
-            .help("\(volume.name)\n\(status)\n\(volume.mountPath)")
-            .accessibilityLabel(localizer.format(isExpanded ? .hideVolumeDetails : .showVolumeDetails, volume.name))
+            .help("\(displayName)\n\(status)\n\(volume.mountPath)")
+            .accessibilityLabel(localizer.format(isExpanded ? .hideVolumeDetails : .showVolumeDetails, displayName))
             .accessibilityValue("\(metadata), \(status)")
 
             Button { tryEject() } label: {
@@ -382,8 +382,8 @@ private struct VolumeCard: View {
             .buttonStyle(WWTIconButtonStyle())
             .disabled(monitor.ejectingID != nil || !monitor.busyProcessIDs.isEmpty)
             .padding(9)
-            .help(localizer.format(.ejectHelp, volume.name))
-            .accessibilityLabel(localizer.format(.ejectAccessibility, volume.name))
+            .help(localizer.format(.ejectHelp, displayName))
+            .accessibilityLabel(localizer.format(.ejectAccessibility, displayName))
         }
         .background(isHovered || isExpanded ? WWTTheme.elevated : WWTTheme.panel,
                     in: RoundedRectangle(cornerRadius: 10))
@@ -425,7 +425,7 @@ private struct VolumeCard: View {
 
     private func tryEject() {
         if isWriting && !confirmDriveAction(
-            title: localizer.format(.ejectConfirmTitle, volume.name),
+            title: localizer.format(.ejectConfirmTitle, displayName),
             body: localizer.string(.ejectConfirmBody), action: localizer.string(.eject), localizer: localizer
         ) { return }
         monitor.eject(volume)

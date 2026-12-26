@@ -148,6 +148,7 @@ struct BlockingProcess: Identifiable, Hashable, Sendable {
 
 struct VolumeInspection: Identifiable, Hashable, Sendable {
     var id: String { volume.id }
+    var scope: VolumeScope { VolumeScope(volume: volume) }
 
     let volume: MountedVolume
     let blockers: [BlockingProcess]
@@ -160,19 +161,21 @@ struct VolumeInspection: Identifiable, Hashable, Sendable {
     }
 }
 
-struct TerminationScope: Equatable, Sendable {
+struct VolumeScope: Hashable, Sendable {
     let volumeID: String
+    let deviceIdentifier: String
     let mountPath: String
     let volumeUUID: String?
 
     init(volume: MountedVolume) {
         volumeID = volume.id
+        deviceIdentifier = volume.deviceIdentifier
         mountPath = volume.mountPath
         volumeUUID = volume.volumeUUID
     }
 
     func matches(_ volume: MountedVolume) -> Bool {
-        volume.id == volumeID && volume.mountPath == mountPath && volume.volumeUUID == volumeUUID
+        self == VolumeScope(volume: volume)
     }
 }
 
@@ -182,6 +185,11 @@ struct InspectionSnapshot: Sendable {
     let scanFailures: [DriveScanFailure]
 
     let uniqueBlockerCount: Int
+    private let repeatedNames: Set<String>
+
+    func displayName(for volume: MountedVolume) -> String {
+        repeatedNames.contains(volume.name) ? "\(volume.name) (\(volume.deviceIdentifier))" : volume.name
+    }
 
     init(volumes: [VolumeInspection], scannedAt: Date, scanFailures: [DriveScanFailure]) {
         self.volumes = volumes
@@ -189,12 +197,18 @@ struct InspectionSnapshot: Sendable {
         self.scanFailures = scanFailures
         // The menu only needs a count. A process can hold files on several drives.
         var pids = Set<Int32>()
+        var names = Set<String>()
+        var duplicates = Set<String>()
         for inspection in volumes {
+            if !names.insert(inspection.volume.name).inserted {
+                duplicates.insert(inspection.volume.name)
+            }
             for blocker in inspection.blockers {
                 pids.insert(blocker.pid)
             }
         }
         uniqueBlockerCount = pids.count
+        repeatedNames = duplicates
     }
 }
 
@@ -223,6 +237,11 @@ struct TerminationOutcome: Identifiable, Sendable {
     let message: TerminationMessage
 }
 
+struct EjectTarget: Sendable {
+    let volume: MountedVolume
+    let displayName: String
+}
+
 enum MonitorStatus: Sendable {
     case noEligible
     case revalidating
@@ -231,9 +250,9 @@ enum MonitorStatus: Sendable {
         succeeded: Int,
         failures: [TerminationOutcome]
     )
-    case ejecting(String)
-    case ejected(String)
-    case ejectFailed(String)
+    case ejecting(EjectTarget)
+    case ejected(EjectTarget)
+    case ejectFailed(EjectTarget)
 }
 
 enum MonitorError: Sendable {

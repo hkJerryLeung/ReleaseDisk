@@ -58,7 +58,7 @@ struct DriveInspectionService: Sendable {
     }
 
     func eject(_ volume: MountedVolume) throws {
-        let scope = TerminationScope(volume: volume)
+        let scope = VolumeScope(volume: volume)
         guard let mount = try volumeScanner.mountedDisks().first(where: {
             $0.path == volume.mountPath && $0.devicePath == "/dev/\(volume.deviceIdentifier)"
         }), let current = try volumeScanner.inspect(mount), scope.matches(current) else {
@@ -72,7 +72,7 @@ struct DriveInspectionService: Sendable {
     func terminate(
         targets: [BlockingProcess],
         mode: ProcessTerminationMode = .normal,
-        scope: TerminationScope? = nil
+        scope: VolumeScope? = nil
     ) throws -> [TerminationOutcome] {
         let mounts = try volumeScanner.mountedDisks().filter { mount in
             scope.map { $0.mountPath == mount.path } ?? true

@@ -114,8 +114,8 @@ final class DriveMonitor: NSObject, ObservableObject {
 
             snapshot = result
             // Never show a previous success beside a mounted drive of the same name.
-            if case .ejected(let name) = status,
-               result.volumes.contains(where: { $0.volume.name == name }) {
+            if case .ejected(let target) = status,
+               result.volumes.contains(where: { $0.volume.name == target.volume.name }) {
                 status = nil
             }
             let failures = result.scanFailures
@@ -136,7 +136,7 @@ final class DriveMonitor: NSObject, ObservableObject {
         terminate(
             [process],
             mode: .normal,
-            scope: TerminationScope(volume: volume)
+            scope: VolumeScope(volume: volume)
         )
     }
 
@@ -147,7 +147,7 @@ final class DriveMonitor: NSObject, ObservableObject {
         terminate(
             [process],
             mode: .force,
-            scope: TerminationScope(volume: volume)
+            scope: VolumeScope(volume: volume)
         )
     }
 
@@ -158,7 +158,7 @@ final class DriveMonitor: NSObject, ObservableObject {
         terminate(
             [process],
             mode: .safeRelease,
-            scope: TerminationScope(volume: volume)
+            scope: VolumeScope(volume: volume)
         )
     }
 
@@ -169,7 +169,7 @@ final class DriveMonitor: NSObject, ObservableObject {
         terminate(
             targets,
             mode: .force,
-            scope: TerminationScope(volume: inspection.volume)
+            scope: inspection.scope
         )
     }
 
@@ -185,10 +185,11 @@ final class DriveMonitor: NSObject, ObservableObject {
 
     func eject(_ volume: MountedVolume) {
         guard ejectingID == nil, busyProcessIDs.isEmpty,
-              snapshot?.volumes.contains(where: { $0.volume == volume }) == true else { return }
+              let current = snapshot, current.volumes.contains(where: { $0.volume == volume }) else { return }
 
+        let target = EjectTarget(volume: volume, displayName: current.displayName(for: volume))
         ejectingID = volume.id
-        status = .ejecting(volume.name)
+        status = .ejecting(target)
         let requestEject = self.requestEject
         Task {
             do {
@@ -202,9 +203,9 @@ final class DriveMonitor: NSObject, ObservableObject {
                         scanFailures: previous.scanFailures
                     )
                 }
-                status = .ejected(volume.name)
+                status = .ejected(target)
             } catch {
-                status = .ejectFailed(volume.name)
+                status = .ejectFailed(target)
             }
             ejectingID = nil
             // Mount notifications during an eject are covered by this fresh scan.
@@ -216,7 +217,7 @@ final class DriveMonitor: NSObject, ObservableObject {
     private func terminate(
         _ targets: [BlockingProcess],
         mode: ProcessTerminationMode,
-        scope: TerminationScope?
+        scope: VolumeScope?
     ) {
         guard ejectingID == nil else { return }
         let deduplicatedTargets = Dictionary(

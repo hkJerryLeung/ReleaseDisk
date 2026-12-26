@@ -497,7 +497,7 @@ final class TerminationPolicyTests: XCTestCase {
             id: "disk9s1",
             mountPath: "/Volumes/Work"
         )
-        let scope = TerminationScope(volume: volume)
+        let scope = VolumeScope(volume: volume)
 
         XCTAssertTrue(scope.matches(volume))
         XCTAssertFalse(

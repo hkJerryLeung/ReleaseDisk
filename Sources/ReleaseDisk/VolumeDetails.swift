@@ -24,6 +24,7 @@ struct VolumeDetails: View {
     @ObservedObject var monitor: DriveMonitor
     let localizer: Localizer
     private var volume: MountedVolume { inspection.volume }
+    private var displayName: String { monitor.snapshot?.displayName(for: volume) ?? volume.name }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -46,7 +47,7 @@ struct VolumeDetails: View {
                 }
                 .buttonStyle(WWTIconButtonStyle())
                 .help(localizer.string(.revealInFinder))
-                .accessibilityLabel(localizer.format(.revealInFinderAccessibility, volume.name))
+                .accessibilityLabel(localizer.format(.revealInFinderAccessibility, displayName))
                 Menu {
                     Button(localizer.string(.copyPath)) { copyPath(volume.mountPath) }
                     let count = AppDistribution.allowsProcessTermination ? eligibleCount : 0
@@ -56,7 +57,7 @@ struct VolumeDetails: View {
                             confirmForceTerminateAll()
                         }
                         .disabled(monitor.ejectingID != nil || !monitor.busyProcessIDs.isEmpty)
-                        .help(localizer.format(.forceQuitAllHelp, count, volume.name))
+                        .help(localizer.format(.forceQuitAllHelp, count, displayName))
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 30, height: 30)
@@ -98,7 +99,7 @@ struct VolumeDetails: View {
         let eligibleBlockers = inspection.blockers.filter { monitor.eligibility(of: $0).allowsTerminationAttempt }
         let names = eligibleBlockers.prefix(8).map(\.command).joined(separator: ", ")
         if confirmDriveAction(
-            title: localizer.format(.forceQuitAllConfirmTitle, eligibleBlockers.count, volume.name),
+            title: localizer.format(.forceQuitAllConfirmTitle, eligibleBlockers.count, displayName),
             body: names + (eligibleBlockers.count > 8 ? "…" : "") + "\n\n" + localizer.string(.forceQuitAllConfirmBody),
             action: localizer.string(.forceQuitAllConfirmAction), localizer: localizer
         ) {
