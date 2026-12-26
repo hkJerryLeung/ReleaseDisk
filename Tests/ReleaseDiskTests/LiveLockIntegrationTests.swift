@@ -62,9 +62,12 @@ final class LiveLockIntegrationTests: XCTestCase {
 
         XCTAssertTrue(target.hasWorkingDirectory)
 
+        let focused = try LockScanner().scan(volumes: [volume], onlyPID: child.processIdentifier)
+        XCTAssertEqual(focused, [target])
+
         let outcomes = ProcessTerminator().terminate(
             targets: [target],
-            verifiedCurrentBlockers: currentBlockers,
+            verifiedCurrentBlockers: focused,
             mode: mode,
             requiredVolumeID: volume.id
         )

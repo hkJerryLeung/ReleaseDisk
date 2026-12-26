@@ -9,7 +9,7 @@ struct LsofParser: Sendable {
         var volumeIDs = Set<String>()
     }
 
-    func parse(_ output: Data, volumes: [MountedVolume]) -> [BlockingProcess] {
+    func parse(_ output: Data, volumes: [MountedVolume], expectedPID: Int32? = nil) -> [BlockingProcess] {
         guard !volumes.isEmpty else {
             return []
         }
@@ -22,8 +22,9 @@ struct LsofParser: Sendable {
         // lsof -F0 separates fields with NUL and records with a line break.
         // Walk the original buffer once instead of allocating a Data slice
         // for every field of every open file. Values can contain newlines.
-        output.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+        let complete = output.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
             var start = 0
+            var pendingName = false
             while start < bytes.count {
                 let end = bytes[start...].firstIndex(of: 0) ?? bytes.count
                 let fieldStart = start
@@ -34,14 +35,19 @@ struct LsofParser: Sendable {
                     key += 1
                 }
                 guard key < end else { continue }
+                // A focused preflight must account for every handle. A partial
+                // or unrelated record could otherwise hide a new writer.
+                if expectedPID != nil && end == bytes.count { return false }
                 let value = String(decoding: bytes[(key + 1)..<end], as: UTF8.self)
 
                 switch bytes[key] {
                 case UInt8(ascii: "p"):
                     guard let pid = Int32(value) else {
+                        if expectedPID != nil { return false }
                         currentPID = nil
                         continue
                     }
+                    if let expectedPID, pid != expectedPID || pendingName { return false }
                     currentPID = pid
                     if builders[pid] == nil {
                         builders[pid] = Builder(pid: pid)
@@ -58,16 +64,23 @@ struct LsofParser: Sendable {
                     builders[pid]?.userID = userID
 
                 case UInt8(ascii: "f"):
+                    if expectedPID != nil {
+                        guard currentPID != nil, !pendingName, !value.isEmpty else { return false }
+                        pendingName = true
+                    }
                     currentDescriptor = value
                     currentAccessMode = .unknown
 
                 case UInt8(ascii: "a"):
+                    if expectedPID != nil && !pendingName { return false }
                     currentAccessMode = BlockingAccessMode(lsofValue: value)
 
                 case UInt8(ascii: "n"):
+                    if expectedPID != nil && !pendingName { return false }
                     guard let pid = currentPID else { continue }
 
                     for volume in volumes where Self.path(value, isInside: volume.mountPath) {
+                        pendingName = false
                         builders[pid]?.files.insert(
                             BlockingFile(
                                 path: value,
@@ -77,12 +90,15 @@ struct LsofParser: Sendable {
                         )
                         builders[pid]?.volumeIDs.insert(volume.id)
                     }
+                    if pendingName { return false }
 
                 default:
                     continue
                 }
             }
+            return !pendingName
         }
+        guard complete else { return [] }
 
         return builders.values.compactMap { builder in
             guard !builder.files.isEmpty, !builder.volumeIDs.isEmpty else {

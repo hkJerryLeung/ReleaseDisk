@@ -31,10 +31,11 @@ struct DriveInspectionService: Sendable {
         mode: ProcessTerminationMode = .normal,
         scope: VolumeScope? = nil
     ) throws -> [TerminationOutcome] {
+        let selectedPID = targets.count == 1 ? targets.first?.pid : nil
         let scan = TerminationScan(
             mountedDisks: volumeScanner.mountedDisks,
             describe: volumeScanner.inspect,
-            readBlockers: { try lockScanner.scan(volumes: $0) }
+            readBlockers: { try lockScanner.scan(volumes: $0, onlyPID: selectedPID) }
         )
         let currentBlockers = try scan.blockers(for: mode, scope: scope)
 
