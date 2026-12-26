@@ -99,7 +99,7 @@ To install locally, run `./scripts/install-local.sh`. The script verifies the st
 ### Packaging a public update
 
 1. Increase both version fields in `Resources/Info.plist`. The short version must exceed the latest public tag.
-2. Run `./scripts/verify.sh`. Set `RELEASEDISK_CAPTURE_SNAPSHOTS=1` for live and sample UI checks. Use only sample grid captures in public documentation.
+2. Run `./scripts/verify.sh`. Set `RELEASEDISK_CAPTURE_SNAPSHOTS=samples` for synthetic UI checks or `RELEASEDISK_CAPTURE_SNAPSHOTS=1` to include a live drive scan. The tests print a unique private output folder under the user temporary directory or an existing `RELEASEDISK_SNAPSHOT_DIR`. Use only sample grid captures in public documentation.
 3. On the signing Mac, run `./scripts/package-release.sh` with the team's Developer ID Application identity and the `ReleaseDisk` notarytool profile available. Set `NOTARY_PROFILE` to use another configured profile. Packaging stops if the signing or notarization checks fail.
 4. Test the signed ZIP with `RELEASEDISK_TEST_SIGNED_ARCHIVE="$PWD/dist/ReleaseDisk-vX.Y.Z.zip" ./scripts/verify.sh`, substituting the version. Publish the DMG, versioned ZIP and `SHA256SUMS` on a stable release tagged `vX.Y.Z`. Verify the public latest endpoint and test an upgrade from the previous version.
 

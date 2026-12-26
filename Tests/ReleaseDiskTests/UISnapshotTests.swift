@@ -4,6 +4,25 @@ import XCTest
 @testable import ReleaseDisk
 
 final class UISnapshotTests: XCTestCase {
+    private var captureSamples: Bool {
+        let selected = ProcessInfo.processInfo.environment["RELEASEDISK_CAPTURE_SNAPSHOTS"]
+        return selected == "1" || selected == "samples"
+    }
+
+    private static let outputDirectory: Result<URL, Error> = Result {
+        let base = ProcessInfo.processInfo.environment["RELEASEDISK_SNAPSHOT_DIR"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory
+        let directory = base.appendingPathComponent("ReleaseDisk-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        print("UI snapshot directory: \(directory.path)")
+        return directory
+    }
+
+    private func snapshotURL(_ name: String) throws -> URL {
+        try Self.outputDirectory.get().appendingPathComponent("ReleaseDisk-\(name).png")
+    }
+
     @MainActor
     func testCaptureUISnapshotsWhenRequested() async throws {
         guard ProcessInfo.processInfo.environment[
@@ -55,44 +74,38 @@ final class UISnapshotTests: XCTestCase {
             settings.language = language
             try await Task.sleep(nanoseconds: 200_000_000)
 
-            try render(
+            try await render(
                 ReleaseDiskView(
                     monitor: monitor,
                     settings: settings,
                     updater: updater
                 ),
                 size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
-                to: URL(
-                    fileURLWithPath:
-                        "/tmp/ReleaseDisk-main-\(language.rawValue).png"
-                )
+                to: snapshotURL("main-\(language.rawValue)")
             )
 
-            try render(
+            try await render(
                 SettingsView(
                     settings: settings,
                     updater: updater,
                     applicationIcon: snapshotApplicationIcon
                 ),
                 size: NSSize(width: 460, height: AppDistribution.usesAppStoreUpdates ? 610 : 438),
-                to: URL(
-                    fileURLWithPath:
-                        "/tmp/ReleaseDisk-settings-\(language.rawValue).png"
-                )
+                to: snapshotURL("settings-\(language.rawValue)")
             )
         }
 
         settings.language = .english
         settings.panelWidth = 720
         settings.panelHeight = 780
-        try render(
+        try await render(
             ReleaseDiskView(
                 monitor: monitor,
                 settings: settings,
                 updater: updater
             ),
             size: NSSize(width: settings.panelWidth, height: settings.panelHeight),
-            to: URL(fileURLWithPath: "/tmp/ReleaseDisk-main-expanded-en.png")
+            to: snapshotURL("main-expanded-en")
         )
     }
 
@@ -107,7 +120,7 @@ final class UISnapshotTests: XCTestCase {
 
     @MainActor
     func testCompactGridAndDetailsWhenRequested() async throws {
-        guard ProcessInfo.processInfo.environment["RELEASEDISK_CAPTURE_SNAPSHOTS"] == "1" else {
+        guard captureSamples else {
             throw XCTSkip("UI snapshot capture is opt-in")
         }
         let suite = "ReleaseDiskGrid.\(UUID())"
@@ -128,14 +141,78 @@ final class UISnapshotTests: XCTestCase {
                                           (.english, 528, 483), (.english, 380, 420), (.japanese, 380, 460),
                                           (.traditionalChinese, 460, 610)] {
             settings.language = language
-            let path = "/tmp/ReleaseDisk-grid-\(language.rawValue)-\(width)"
+            let name = "grid-\(language.rawValue)-\(width)"
             let size = CGSize(width: width, height: height)
-            try render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
-                       size: size, to: URL(fileURLWithPath: path + ".png"))
-            try render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
-                       size: size, to: URL(fileURLWithPath: path + "-detail.png"),
-                       clicks: [CGPoint(x: 55, y: width == 528 ? 324 : 150)])
+            try await render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                             size: size, to: snapshotURL(name))
+            try await render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                             size: size, to: snapshotURL(name + "-detail"),
+                             clicks: [CGPoint(x: 55, y: width == 528 ? 324 : 150)])
         }
+    }
+
+    @MainActor
+    func testFailedEjectRevealsOnlyTheSelectedTwinWhenRequested() async throws {
+        guard captureSamples else { throw XCTSkip("UI snapshot capture is opt-in") }
+        let suite = "ReleaseDiskTwins.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults, resourceRoot: appBundleResources)
+        settings.language = .english
+        let updater = try makeUpdater()
+        let first = Self.twin(index: 1, command: "First Reader")
+        let second = Self.twin(index: 2, command: "Second Reader")
+        let replacement = Self.twin(index: 2, command: "Replacement")
+        for swap in [false, true] {
+            let source = SampleDrives([first, second])
+            let monitor = DriveMonitor(scan: { _ in
+                await source.snapshot()
+            }, requestEject: { volume in
+                XCTAssertEqual(volume, second.volume)
+                throw POSIXError(.EBUSY)
+            })
+            try await waitForScan(monitor)
+            try await render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                             size: CGSize(width: 380, height: 540),
+                             to: snapshotURL(swap ? "twin-replaced" : "twin-failed"),
+                             clicks: [CGPoint(x: 55, y: 150)]) {
+                monitor.eject(second.volume)
+                try await self.waitForScan(monitor)
+                guard case .ejectFailed(let target) = monitor.status else { return XCTFail("Missing error") }
+                XCTAssertEqual(target.volume, second.volume)
+                try await Task.sleep(for: .milliseconds(150))
+                if swap {
+                    await source.replace(with: [first, replacement])
+                    monitor.refresh()
+                    try await self.waitForScan(monitor)
+                    try await Task.sleep(for: .milliseconds(150))
+                    XCTAssertNil(monitor.status)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func waitForScan(_ monitor: DriveMonitor) async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while (monitor.snapshot == nil || monitor.ejectingID != nil || monitor.isScanning) && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(monitor.snapshot)
+        XCTAssertNil(monitor.ejectingID)
+        XCTAssertFalse(monitor.isScanning)
+    }
+
+    private static func twin(index: Int, command: String) -> VolumeInspection {
+        let id = "disk\(index)s1"
+        let path = index == 1 ? "/Volumes/Studio" : "/Volumes/Studio 1"
+        let volume = MountedVolume(id: id, name: "Studio", mountPath: path, deviceIdentifier: id,
+                                   storageKind: .solidState, busProtocol: "USB", filesystem: "apfs",
+                                   totalSize: nil, volumeUUID: command)
+        let file = BlockingFile(path: "\(path)/sample.wav", descriptor: "3", accessMode: .read)
+        let process = BlockingProcess(pid: Int32(index + 100), command: command, userID: getuid(), files: [file],
+                                      volumeIDs: [id], identity: nil)
+        return VolumeInspection(volume: volume, blockers: [process])
     }
 
     func testFiltersCountDrivesAndIncludePotentialWritersInBothViews() {
@@ -177,8 +254,9 @@ final class UISnapshotTests: XCTestCase {
         _ content: Content,
         size: NSSize,
         to outputURL: URL,
-        clicks: [CGPoint] = []
-    ) throws {
+        clicks: [CGPoint] = [],
+        afterLayout: (@MainActor () async throws -> Void)? = nil
+    ) async throws {
         let root = content
             .frame(
                 width: size.width,
@@ -207,9 +285,7 @@ final class UISnapshotTests: XCTestCase {
 
         hostingView.needsLayout = true
         hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(
-            until: Date().addingTimeInterval(0.08)
-        )
+        try await Task.sleep(for: .milliseconds(80))
         hostingView.layoutSubtreeIfNeeded()
         for point in clicks {
             let position = CGPoint(x: point.x, y: size.height - point.y)
@@ -220,7 +296,11 @@ final class UISnapshotTests: XCTestCase {
                 ))
                 window.sendEvent(event)
             }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            try await Task.sleep(for: .milliseconds(150))
+            hostingView.layoutSubtreeIfNeeded()
+        }
+        if let afterLayout {
+            try await afterLayout()
             hostingView.layoutSubtreeIfNeeded()
         }
         hostingView.displayIfNeeded()
@@ -265,5 +345,21 @@ final class UISnapshotTests: XCTestCase {
             contentsOf: projectRoot
                 .appendingPathComponent("Resources/ReleaseDiskIcon.png")
         )
+    }
+}
+
+private actor SampleDrives {
+    private var volumes: [VolumeInspection]
+
+    init(_ volumes: [VolumeInspection]) {
+        self.volumes = volumes
+    }
+
+    func snapshot() -> InspectionSnapshot {
+        InspectionSnapshot(volumes: volumes, scannedAt: Date(), scanFailures: [])
+    }
+
+    func replace(with volumes: [VolumeInspection]) {
+        self.volumes = volumes
     }
 }

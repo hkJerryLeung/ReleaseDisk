@@ -113,11 +113,7 @@ final class DriveMonitor: NSObject, ObservableObject {
             guard canPublishScan else { return nil }
 
             snapshot = result
-            // Never show a previous success beside a mounted drive of the same name.
-            if case .ejected(let target) = status,
-               result.volumes.contains(where: { $0.volume.name == target.volume.name }) {
-                status = nil
-            }
+            reconcileEjectStatus(with: result)
             let failures = result.scanFailures
             presentedError = failures.isEmpty ? nil : .driveScanFailures(failures)
             return result
@@ -126,6 +122,27 @@ final class DriveMonitor: NSObject, ObservableObject {
             snapshot = nil
             presentedError = MonitorError(error)
             return nil
+        }
+    }
+
+    private func reconcileEjectStatus(with result: InspectionSnapshot) {
+        switch status {
+        case .ejected(let target):
+            // Never show an old success beside a remounted drive.
+            if result.volumes.contains(where: { $0.volume.name == target.volume.name }) {
+                status = nil
+            }
+        case .ejectFailed(let target):
+            // A failed inspection cannot prove removal. Keep the warning until
+            // the device is known to be gone or replaced.
+            let found = result.volumes.contains { $0.scope.matches(target.volume) }
+            let unknown = result.scanFailures.contains {
+                $0.mount.devicePath == "/dev/\(target.volume.deviceIdentifier)" &&
+                    $0.mount.path == target.volume.mountPath
+            }
+            if !found && !unknown { status = nil }
+        default:
+            break
         }
     }
 

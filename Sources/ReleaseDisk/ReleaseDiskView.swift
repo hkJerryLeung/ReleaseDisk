@@ -71,7 +71,8 @@ struct ReleaseDiskView: View {
             guard case .ejectFailed(let target) = status,
                   let item = volumes.first(where: { $0.scope.matches(target.volume) }) else { return }
             filter = .all
-            expandedVolumes.insert(item.scope)
+            // Keep another drive’s controls out of the failed-eject instructions.
+            expandedVolumes = [item.scope]
             scrollToVolume = item.scope
         }
     }

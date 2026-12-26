@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import ReleaseDisk
@@ -210,6 +211,27 @@ final class DriveMonitorTests: XCTestCase {
     }
 
     @MainActor
+    func testFailedRescanDoesNotProveTheEjectSucceeded() async throws {
+        let volume = testVolume
+        let item = VolumeInspection(volume: volume, blockers: [])
+        let mount = MountedDisk(path: volume.mountPath, devicePath: "/dev/\(volume.deviceIdentifier)")
+        let failure = DriveScanFailure(mount: mount, cause: .command(.timedOut("lsof")))
+        let requests = ScanRequests()
+        let monitor = DriveMonitor(scan: { previous in
+            let first = requests.record(previous) == 1
+            return InspectionSnapshot(volumes: first ? [item] : [], scannedAt: Date(),
+                                      scanFailures: first ? [] : [failure])
+        }, requestEject: { _ in throw POSIXError(.EBUSY) })
+        try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+        monitor.eject(volume)
+        try await waitUntil { monitor.ejectingID == nil && !monitor.isScanning }
+        XCTAssertEqual(requests.values.count, 3)
+        XCTAssertNotNil(monitor.presentedError)
+        guard case .ejectFailed(let target) = monitor.status else { return XCTFail("Missing warning") }
+        XCTAssertEqual(target.volume, volume)
+    }
+
+    @MainActor
     func testFailedEjectNamesTheExactDriveEvenIfItsDeviceIsReused() async throws {
         let first = testVolume
         let second = MountedVolume(id: "disk99s2", name: first.name, mountPath: "/Volumes/Demo 1",
@@ -230,15 +252,21 @@ final class DriveMonitorTests: XCTestCase {
         try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
         XCTAssertEqual(monitor.snapshot?.displayName(for: first), "Demo (disk99s1)")
         let original = try XCTUnwrap(monitor.snapshot?.volumes.last)
+        var failure: EjectTarget?
+        let observation = monitor.$status.sink {
+            if case .ejectFailed(let target) = $0 { failure = target }
+        }
+        defer { observation.cancel() }
         monitor.eject(second)
         try await waitUntil { monitor.ejectingID == nil && !monitor.isScanning }
-        guard case .ejectFailed(let target) = monitor.status else { return XCTFail("Missing failed target") }
+        let target = try XCTUnwrap(failure)
         XCTAssertEqual(target.displayName, "Demo (disk99s2)")
         XCTAssertEqual(target.volume, second)
         XCTAssertTrue(original.scope.matches(target.volume))
         let current = try XCTUnwrap(monitor.snapshot)
         XCTAssertEqual(current.volumes.last?.volume, replacement)
         XCTAssertFalse(current.volumes.contains { $0.scope.matches(target.volume) })
+        XCTAssertNil(monitor.status, "The old failure does not describe the replacement drive")
     }
 
     @MainActor
