@@ -5,30 +5,38 @@ private final class BoundedDataCollector: @unchecked Sendable {
     private let lock = NSLock()
     private let limit: Int
     private var storedData = Data()
+    private var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
     private var wasTruncated = false
     private var readFailed = false
 
     init(limit: Int) {
-        self.limit = limit
+        self.limit = max(0, limit)
     }
 
-    func consume(_ data: Data) {
+    // Reuse one buffer per pipe, even after reaching the output cap. The
+    // child must be able to finish writing before it can exit.
+    func drain(from descriptor: Int32, nonblocking: Bool) -> Bool {
         lock.lock()
         defer { lock.unlock() }
 
-        let remaining = max(0, limit - storedData.count)
-        if remaining > 0 {
-            storedData.append(data.prefix(remaining))
+        return buffer.withUnsafeMutableBufferPointer { chunk in
+            guard let bytes = chunk.baseAddress else { return false }
+            // Bound each callback so cancellation and the other pipe can run
+            // even if the tool writes continuously.
+            for _ in 0..<(nonblocking ? 16 : 1) {
+                let count = Darwin.read(descriptor, bytes, chunk.count)
+                if count < 0 {
+                    if errno == EINTR || errno == EAGAIN { return true }
+                    readFailed = true
+                    return false
+                }
+                if count == 0 { return false }
+                let retained = min(count, limit - storedData.count)
+                if retained > 0 { storedData.append(bytes, count: retained) }
+                if count > retained { wasTruncated = true }
+            }
+            return true
         }
-        if data.count > remaining {
-            wasTruncated = true
-        }
-    }
-
-    func markReadFailed() {
-        lock.lock()
-        readFailed = true
-        lock.unlock()
     }
 
     func snapshot() -> (data: Data, wasTruncated: Bool, readFailed: Bool) {
@@ -189,6 +197,8 @@ struct CommandRunner: Sendable {
         group: DispatchGroup
     ) -> DispatchSourceRead {
         let descriptor = file.fileDescriptor
+        let flags = fcntl(descriptor, F_GETFL)
+        let nonblocking = flags >= 0 && fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0
         let source = DispatchSource.makeReadSource(
             fileDescriptor: descriptor,
             queue: .global(qos: .utility)
@@ -200,16 +210,7 @@ struct CommandRunner: Sendable {
             group.leave()
         }
         source.setEventHandler { [weak source] in
-            var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
-            let count = Darwin.read(descriptor, &buffer, buffer.count)
-            if count > 0 {
-                collector.consume(Data(buffer.prefix(count)))
-            } else if count == 0 {
-                source?.cancel()
-            } else if errno != EINTR {
-                collector.markReadFailed()
-                source?.cancel()
-            }
+            if !collector.drain(from: descriptor, nonblocking: nonblocking) { source?.cancel() }
         }
         source.resume()
         return source
