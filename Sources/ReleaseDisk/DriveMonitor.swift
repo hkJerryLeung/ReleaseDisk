@@ -4,7 +4,10 @@ import Foundation
 
 @MainActor
 final class DriveMonitor: NSObject, ObservableObject {
+    typealias Scan = @Sendable (InspectionSnapshot?, DriveScan.Progress) async throws -> InspectionSnapshot
+
     @Published private(set) var snapshot: InspectionSnapshot?
+    @Published private var preview: InspectionSnapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var busyProcessIDs = Set<Int32>()
     @Published private(set) var ejectingID: String?
@@ -12,14 +15,16 @@ final class DriveMonitor: NSObject, ObservableObject {
     @Published private(set) var presentedError: MonitorError?
 
     private let service = DriveInspectionService()
-    private let scan: @Sendable (InspectionSnapshot?) async throws -> InspectionSnapshot
+    private let scan: Scan
     private let requestEject: @Sendable (MountedVolume) throws -> Void
     private let policy = TerminationPolicy()
     private var scanRequested = false
+    private var readyVolumes: [VolumeInspection] = []
+    private var previewTask: Task<Void, Never>?
 
     init(
-        scan: @escaping @Sendable (InspectionSnapshot?) async throws -> InspectionSnapshot = {
-            try await DriveInspectionService().inspect(retrying: $0)
+        scan: @escaping Scan = { previous, onVolume in
+            try await DriveInspectionService().inspect(retrying: previous, onVolume: onVolume)
         },
         requestEject: @escaping @Sendable (MountedVolume) throws -> Void = {
             try DriveInspectionService().eject($0)
@@ -62,6 +67,15 @@ final class DriveMonitor: NSObject, ObservableObject {
         snapshot?.uniqueBlockerCount ?? 0
     }
 
+    // Only the panel can show individual completed inspections while the
+    // scan is pending. Menu counts and retries always use a settled snapshot.
+    var panelSnapshot: InspectionSnapshot? { preview ?? snapshot }
+
+    func displayName(for volume: MountedVolume) -> String {
+        // Another drive with this name may still be pending.
+        panelSnapshot?.displayName(for: volume, includeDevice: preview != nil) ?? volume.name
+    }
+
     func eligibility(of process: BlockingProcess) -> TerminationEligibility {
         policy.eligibility(of: process)
     }
@@ -79,7 +93,10 @@ final class DriveMonitor: NSObject, ObservableObject {
 
     func refresh(queueIfBusy: Bool = false) {
         guard !isScanning, ejectingID == nil else {
-            if queueIfBusy { scanRequested = true }
+            if queueIfBusy {
+                scanRequested = true
+                clearPreview()
+            }
             return
         }
 
@@ -107,9 +124,33 @@ final class DriveMonitor: NSObject, ObservableObject {
     // any error. An eject always requests a fresh scan when it finishes.
     private var canPublishScan: Bool { !scanRequested && ejectingID == nil }
 
+    private func received(_ item: VolumeInspection) {
+        guard canPublishScan, snapshot?.volumes.isEmpty != false else { return }
+        readyVolumes.append(item)
+        // Coalesce the initial burst. A quick scan never needs a second layout.
+        guard previewTask == nil else { return }
+        previewTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard !Task.isCancelled, let self, self.canPublishScan, self.isScanning else { return }
+            self.previewTask = nil
+            let ready = InspectionSnapshot(volumes: self.readyVolumes.sorted(by: DriveScan.displayOrder),
+                                           scannedAt: Date(), scanFailures: [])
+            self.reconcileEjectStatus(with: ready, complete: false)
+            self.preview = ready
+        }
+    }
+
+    private func clearPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        readyVolumes.removeAll()
+        if preview != nil { preview = nil }
+    }
+
     private func inspect(retrying previous: InspectionSnapshot? = nil) async -> InspectionSnapshot? {
+        defer { clearPreview() }
         do {
-            let result = try await scan(previous)
+            let result = try await scan(previous) { [weak self] item in self?.received(item) }
             guard canPublishScan else { return nil }
 
             snapshot = result
@@ -125,7 +166,7 @@ final class DriveMonitor: NSObject, ObservableObject {
         }
     }
 
-    private func reconcileEjectStatus(with result: InspectionSnapshot) {
+    private func reconcileEjectStatus(with result: InspectionSnapshot, complete: Bool = true) {
         switch status {
         case .ejected(let target):
             // Never show an old success beside a remounted drive.
@@ -140,7 +181,8 @@ final class DriveMonitor: NSObject, ObservableObject {
                 $0.mount.devicePath == "/dev/\(target.volume.deviceIdentifier)" &&
                     $0.mount.path == target.volume.mountPath
             }
-            if !found && !unknown { status = nil }
+            let replaced = result.volumes.contains { $0.volume.deviceIdentifier == target.volume.deviceIdentifier }
+            if !found && (replaced || (complete && !unknown)) { status = nil }
         default:
             break
         }
@@ -202,9 +244,9 @@ final class DriveMonitor: NSObject, ObservableObject {
 
     func eject(_ volume: MountedVolume) {
         guard ejectingID == nil, busyProcessIDs.isEmpty,
-              let current = snapshot, current.volumes.contains(where: { $0.volume == volume }) else { return }
+              let current = panelSnapshot, current.volumes.contains(where: { $0.volume == volume }) else { return }
 
-        let target = EjectTarget(volume: volume, displayName: current.displayName(for: volume))
+        let target = EjectTarget(volume: volume, displayName: displayName(for: volume))
         ejectingID = volume.id
         status = .ejecting(target)
         let requestEject = self.requestEject
@@ -213,6 +255,7 @@ final class DriveMonitor: NSObject, ObservableObject {
                 try await Task.detached(priority: .userInitiated) {
                     try requestEject(volume)
                 }.value
+                clearPreview()
                 if let previous = snapshot {
                     snapshot = InspectionSnapshot(
                         volumes: previous.volumes.filter { $0.volume != volume },
@@ -222,6 +265,7 @@ final class DriveMonitor: NSObject, ObservableObject {
                 }
                 status = .ejected(target)
             } catch {
+                clearPreview()
                 status = .ejectFailed(target)
             }
             ejectingID = nil

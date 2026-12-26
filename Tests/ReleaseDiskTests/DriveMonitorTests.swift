@@ -5,6 +5,110 @@ import XCTest
 
 final class DriveMonitorTests: XCTestCase {
     @MainActor
+    func testChangingDisksDropsThePreviewAndIgnoresOlderProgress() async throws {
+        let requests = ScanRequests()
+        let item = VolumeInspection(volume: testVolume, blockers: [])
+        let old = AsyncStream<Void>.makeStream()
+        let afterChange = AsyncStream<Void>.makeStream()
+        defer {
+            old.continuation.finish()
+            afterChange.continuation.finish()
+        }
+        let monitor = DriveMonitor(scan: { previous, progress in
+            if requests.record(previous) == 1 {
+                await progress(item)
+                for await _ in old.stream {}
+                await progress(item)
+                for await _ in afterChange.stream {}
+                return InspectionSnapshot(volumes: [item], scannedAt: Date(), scanFailures: [])
+            }
+            return InspectionSnapshot(volumes: [], scannedAt: Date(), scanFailures: [])
+        })
+        try await waitUntil { monitor.panelSnapshot?.volumes == [item] }
+        XCTAssertNil(monitor.snapshot)
+        monitor.refresh(queueIfBusy: true)
+        XCTAssertNil(monitor.panelSnapshot)
+        old.continuation.finish()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertNil(monitor.panelSnapshot)
+        afterChange.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(monitor.panelSnapshot?.volumes, [])
+        XCTAssertEqual(requests.values.count, 2)
+    }
+
+    @MainActor
+    func testNewScanDoesNotDisplaceSettledCardsWithAPartialResult() async throws {
+        let requests = ScanRequests()
+        let original = VolumeInspection(volume: testVolume, blockers: [])
+        var changed = testVolume
+        changed.volumeUUID = "replacement"
+        let next = VolumeInspection(volume: changed, blockers: [])
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let monitor = DriveMonitor(scan: { previous, progress in
+            if requests.record(previous) == 1 {
+                return InspectionSnapshot(volumes: [original], scannedAt: Date(), scanFailures: [])
+            }
+            await progress(next)
+            for await _ in gate.stream {}
+            return InspectionSnapshot(volumes: [next], scannedAt: Date(), scanFailures: [])
+        })
+        try await waitUntil { monitor.snapshot != nil && !monitor.isScanning }
+        monitor.refresh()
+        try await waitUntil { requests.values.count == 2 }
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertEqual(monitor.panelSnapshot?.volumes, [original])
+        gate.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(monitor.panelSnapshot?.volumes, [next])
+    }
+
+    @MainActor
+    func testEjectingAnEarlyCardCannotReviveItOrLeaveStaleSuccessOnRemount() async throws {
+        let requests = ScanRequests()
+        let volume = testVolume
+        let item = VolumeInspection(volume: volume, blockers: [])
+        let beforeEject = AsyncStream<Void>.makeStream()
+        let remount = AsyncStream<Void>.makeStream()
+        defer {
+            beforeEject.continuation.finish()
+            remount.continuation.finish()
+        }
+        let monitor = DriveMonitor(scan: { previous, progress in
+            let number = requests.record(previous)
+            switch number {
+            case 1:
+                await progress(item)
+                for await _ in beforeEject.stream {}
+            case 2:
+                return InspectionSnapshot(volumes: [], scannedAt: Date(), scanFailures: [])
+            default:
+                await progress(item)
+                for await _ in remount.stream {}
+            }
+            return InspectionSnapshot(volumes: [item], scannedAt: Date(), scanFailures: [])
+        }, requestEject: { XCTAssertEqual($0, volume) })
+        try await waitUntil { monitor.panelSnapshot?.volumes == [item] }
+        XCTAssertEqual(monitor.displayName(for: volume), "Demo (disk99s1)")
+        monitor.eject(volume)
+        try await waitUntil { monitor.ejectingID == nil }
+        XCTAssertNil(monitor.panelSnapshot)
+        beforeEject.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(monitor.snapshot?.volumes, [])
+        if case .ejected = monitor.status {} else { XCTFail("Missing confirmation") }
+        monitor.refresh()
+        try await waitUntil { monitor.panelSnapshot?.volumes == [item] }
+        XCTAssertTrue(monitor.isScanning)
+        XCTAssertNil(monitor.status)
+        remount.continuation.finish()
+        try await waitUntil { !monitor.isScanning }
+        XCTAssertEqual(monitor.snapshot?.volumes, [item])
+        XCTAssertEqual(monitor.displayName(for: volume), "Demo")
+    }
+
+    @MainActor
     func testSupersededResultsAndErrorsCannotReplaceTheLastSnapshot() async throws {
         let volume = testVolume
         let old = VolumeInspection(volume: volume, blockers: [])
@@ -16,7 +120,7 @@ final class DriveMonitorTests: XCTestCase {
                 stale.continuation.finish()
                 fresh.continuation.finish()
             }
-            let monitor = DriveMonitor(scan: { previous in
+            let monitor = DriveMonitor(scan: { previous, _ in
                 let number = requests.record(previous)
                 if number == 2 {
                     for await _ in stale.stream {}
@@ -55,7 +159,7 @@ final class DriveMonitorTests: XCTestCase {
             stale.continuation.finish()
             fresh.continuation.finish()
         }
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             let number = requests.record(previous)
             if number == 2 {
                 for await _ in stale.stream {}
@@ -93,7 +197,7 @@ final class DriveMonitorTests: XCTestCase {
             retry.continuation.finish()
             fresh.continuation.finish()
         }
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             switch requests.record(previous) {
             case 1:
                 return InspectionSnapshot(volumes: [item], scannedAt: Date(), scanFailures: [failure])
@@ -125,7 +229,7 @@ final class DriveMonitorTests: XCTestCase {
         let firstScanGate = AsyncStream<Void>.makeStream()
         defer { firstScanGate.continuation.finish() }
 
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             if requests.record(previous) == 1 {
                 for await _ in firstScanGate.stream {}
             }
@@ -151,7 +255,7 @@ final class DriveMonitorTests: XCTestCase {
         let failure = DriveScanFailure(mount: failedMount, cause: .command(.timedOut("lsof")))
         let partialSnapshot = InspectionSnapshot(volumes: [], scannedAt: Date(), scanFailures: [failure])
 
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             requests.record(previous)
             return partialSnapshot
         })
@@ -173,7 +277,7 @@ final class DriveMonitorTests: XCTestCase {
             let requests = ScanRequests()
             let gate = DispatchSemaphore(value: 0)
             defer { gate.signal() }
-            let monitor = DriveMonitor(scan: { previous in
+            let monitor = DriveMonitor(scan: { previous, _ in
                 let count = requests.record(previous)
                 let item = VolumeInspection(volume: volume, blockers: [])
                 return InspectionSnapshot(volumes: count == 2 && succeeds ? [] : [item],
@@ -217,7 +321,7 @@ final class DriveMonitorTests: XCTestCase {
         let mount = MountedDisk(path: volume.mountPath, devicePath: "/dev/\(volume.deviceIdentifier)")
         let failure = DriveScanFailure(mount: mount, cause: .command(.timedOut("lsof")))
         let requests = ScanRequests()
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             let first = requests.record(previous) == 1
             return InspectionSnapshot(volumes: first ? [item] : [], scannedAt: Date(),
                                       scanFailures: first ? [] : [failure])
@@ -241,7 +345,7 @@ final class DriveMonitorTests: XCTestCase {
         changed.volumeUUID = "replacement"
         let replacement = changed
         let requests = ScanRequests()
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             let next = requests.record(previous) == 1 ? second : replacement
             let items = [first, next].map { VolumeInspection(volume: $0, blockers: []) }
             return InspectionSnapshot(volumes: items, scannedAt: Date(), scanFailures: [])
@@ -275,7 +379,7 @@ final class DriveMonitorTests: XCTestCase {
         var changed = volume
         changed.volumeUUID = "replacement"
         XCTAssertFalse(VolumeScope(volume: volume).matches(changed))
-        let monitor = DriveMonitor(scan: { _ in
+        let monitor = DriveMonitor(scan: { _, _ in
             InspectionSnapshot(volumes: [VolumeInspection(volume: volume, blockers: [])],
                                scannedAt: Date(), scanFailures: [])
         }, requestEject: { _ in XCTFail("Stale volume was ejected") })
@@ -300,7 +404,7 @@ final class DriveMonitorTests: XCTestCase {
         }
         XCTAssertEqual(inspections.map { $0.blockers.count }, [1, 2])
         let requests = ScanRequests()
-        let monitor = DriveMonitor(scan: { previous in
+        let monitor = DriveMonitor(scan: { previous, _ in
             let volumes = requests.record(previous) == 1 ? inspections : []
             return InspectionSnapshot(volumes: volumes, scannedAt: Date(), scanFailures: [])
         })

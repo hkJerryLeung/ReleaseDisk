@@ -187,8 +187,8 @@ struct InspectionSnapshot: Sendable {
     let uniqueBlockerCount: Int
     private let repeatedNames: Set<String>
 
-    func displayName(for volume: MountedVolume) -> String {
-        repeatedNames.contains(volume.name) ? "\(volume.name) (\(volume.deviceIdentifier))" : volume.name
+    func displayName(for volume: MountedVolume, includeDevice: Bool = false) -> String {
+        includeDevice || repeatedNames.contains(volume.name) ? "\(volume.name) (\(volume.deviceIdentifier))" : volume.name
     }
 
     init(volumes: [VolumeInspection], scannedAt: Date, scanFailures: [DriveScanFailure]) {
@@ -237,7 +237,8 @@ struct TerminationOutcome: Identifiable, Sendable {
     let message: TerminationMessage
 }
 
-struct EjectTarget: Sendable {
+struct EjectTarget: Equatable, Sendable {
+    let requestID = UUID()
     let volume: MountedVolume
     let displayName: String
 }

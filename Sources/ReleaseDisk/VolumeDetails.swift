@@ -24,7 +24,7 @@ struct VolumeDetails: View {
     @ObservedObject var monitor: DriveMonitor
     let localizer: Localizer
     private var volume: MountedVolume { inspection.volume }
-    private var displayName: String { monitor.snapshot?.displayName(for: volume) ?? volume.name }
+    private var displayName: String { monitor.displayName(for: volume) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

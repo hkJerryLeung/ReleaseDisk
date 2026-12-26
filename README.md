@@ -15,6 +15,8 @@ External SSDs and HDDs can refuse to eject without telling you which app, termin
 ## What it does
 
 - Lists external drives in a resizable grid. **In use** and **May write** filter the list by drive.
+- Shows ready drives while an empty panel waits for a slower disk. Counts in the panel cover the visible results until scanning finishes. Previously scanned cards stay in place during a refresh.
+- Distinguishes drives with the same name by device identifier. If macOS reuses a mount point for different media, the previous drive’s expanded details close.
 - Click a drive to inspect its processes. Right-click a file path to copy it or reveal the file in Finder.
 - Click the eject icon to request a normal eject from macOS. An unsuccessful attempt opens the details and rescans.
 - Uses the macOS `lsof` command to identify user-level blockers.

@@ -1,10 +1,13 @@
 import Foundation
 
 struct DriveScan: Sendable {
+    typealias Progress = @MainActor @Sendable (VolumeInspection) -> Void
+
     let describe: @Sendable (MountedDisk) throws -> MountedVolume?
     let readBlockers: @Sendable (MountedVolume) async throws -> [BlockingProcess]
 
-    func inspect(_ mounts: [MountedDisk], retrying previous: InspectionSnapshot? = nil) async -> InspectionSnapshot {
+    func inspect(_ mounts: [MountedDisk], retrying previous: InspectionSnapshot? = nil,
+                 onVolume: Progress = { _ in }) async -> InspectionSnapshot {
         let known = Dictionary((previous?.volumes ?? []).map { ($0.scope, $0) },
                                uniquingKeysWith: { first, _ in first })
         var inspections: [VolumeInspection] = []
@@ -19,14 +22,17 @@ struct DriveScan: Sendable {
                 }
             }
             for await result in group {
-                switch result {
-                case .success(let inspection):
-                    if let inspection { inspections.append(inspection) }
-                case .failure(let failure):
-                    failures.append(failure)
-                }
                 if let mount = pending.next() {
                     group.addTask { await inspectDisk(mount, reusing: known) }
+                }
+                switch result {
+                case .success(let inspection):
+                    if let inspection {
+                        inspections.append(inspection)
+                        if !group.isEmpty { await onVolume(inspection) }
+                    }
+                case .failure(let failure):
+                    failures.append(failure)
                 }
             }
         }

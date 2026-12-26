@@ -6,11 +6,12 @@ struct DriveInspectionService: Sendable {
     private let lockScanner = LockScanner()
     private let terminator = ProcessTerminator()
 
-    func inspect(retrying previous: InspectionSnapshot? = nil) async throws -> InspectionSnapshot {
+    func inspect(retrying previous: InspectionSnapshot? = nil,
+                 onVolume: DriveScan.Progress) async throws -> InspectionSnapshot {
         try await DriveScan(
             describe: { try volumeScanner.inspect($0) },
             readBlockers: { try lockScanner.scan(volumes: [$0]) }
-        ).inspect(volumeScanner.mountedDisks(), retrying: previous)
+        ).inspect(volumeScanner.mountedDisks(), retrying: previous, onVolume: onVolume)
     }
 
     func eject(_ volume: MountedVolume) throws {

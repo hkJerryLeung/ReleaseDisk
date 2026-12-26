@@ -31,7 +31,12 @@ struct ReleaseDiskView: View {
     @State private var scrollToVolume: VolumeScope?
 
     private var localizer: Localizer { settings.localizer }
-    private var volumes: [VolumeInspection] { monitor.snapshot?.volumes ?? [] }
+    private var volumes: [VolumeInspection] { monitor.panelSnapshot?.volumes ?? [] }
+    private var failedEject: EjectTarget? {
+        guard case .ejectFailed(let target) = monitor.status,
+              volumes.contains(where: { $0.scope.matches(target.volume) }) else { return nil }
+        return target
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,14 +72,17 @@ struct ReleaseDiskView: View {
             expandedVolumes.formIntersection(scopes)
             if scopes.isEmpty { filter = .all }
         }
-        .onReceive(monitor.$status) { status in
-            guard case .ejectFailed(let target) = status,
-                  let item = volumes.first(where: { $0.scope.matches(target.volume) }) else { return }
-            filter = .all
-            // Keep another drive’s controls out of the failed-eject instructions.
-            expandedVolumes = [item.scope]
-            scrollToVolume = item.scope
-        }
+        .onAppear { revealFailedEject(failedEject) }
+        .onChange(of: failedEject) { revealFailedEject($0) }
+    }
+
+    private func revealFailedEject(_ target: EjectTarget?) {
+        guard let target else { return }
+        filter = .all
+        // Keep another drive’s controls out of the failed-eject instructions.
+        let scope = VolumeScope(volume: target.volume)
+        expandedVolumes = [scope]
+        scrollToVolume = scope
     }
 
     private var header: some View {
@@ -323,7 +331,7 @@ private struct VolumeCard: View {
     @State private var isHovered = false
 
     private var volume: MountedVolume { inspection.volume }
-    private var displayName: String { monitor.snapshot?.displayName(for: volume) ?? volume.name }
+    private var displayName: String { monitor.displayName(for: volume) }
     private var isWriting: Bool { inspection.writerCount > 0 }
     private var isEjecting: Bool { monitor.ejectingID == volume.id }
 
@@ -332,7 +340,7 @@ private struct VolumeCard: View {
             Button(action: toggle) {
                 VStack(alignment: .leading, spacing: 9) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(displayName)
+                        Text(volume.name)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(WWTTheme.textPrimary)
                             .truncationMode(.middle)
@@ -417,7 +425,12 @@ private struct VolumeCard: View {
 
     private var metadata: String {
         var parts: [String] = []
-        if volume.storageKind != .unknown { parts.append(volume.storageKind == .solidState ? "SSD" : "HDD") }
+        if displayName != volume.name {
+            // Keep both identifiers readable even in a narrow two-column grid.
+            parts.append(volume.deviceIdentifier)
+        } else if volume.storageKind != .unknown {
+            parts.append(volume.storageKind == .solidState ? "SSD" : "HDD")
+        }
         if let size = volume.totalSize, size > 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
         }

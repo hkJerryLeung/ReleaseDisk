@@ -129,7 +129,7 @@ final class UISnapshotTests: XCTestCase {
         let settings = AppSettings(defaults: defaults, resourceRoot: appBundleResources)
         let updater = try makeUpdater()
         let sample = Self.sampleVolumes()
-        let monitor = DriveMonitor(scan: { _ in
+        let monitor = DriveMonitor(scan: { _, _ in
             InspectionSnapshot(volumes: sample, scannedAt: Date(), scanFailures: [])
         }, requestEject: { _ in XCTFail("The card should only expand") })
         let deadline = ContinuousClock.now + .seconds(2)
@@ -152,6 +152,38 @@ final class UISnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testReadyCardsDuringSlowScanWhenRequested() async throws {
+        guard captureSamples else { throw XCTSkip("UI snapshot capture is opt-in") }
+        let suite = "ReleaseDiskSlow.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults, resourceRoot: appBundleResources)
+        settings.language = .traditionalChinese
+        let updater = try makeUpdater()
+        let sample = Self.sampleVolumes()
+        let slow = AsyncStream<Void>.makeStream()
+        defer { slow.continuation.finish() }
+        let monitor = DriveMonitor(scan: { _, progress in
+            await progress(sample[2])
+            await progress(sample[0])
+            for await _ in slow.stream {}
+            return InspectionSnapshot(volumes: sample, scannedAt: Date(), scanFailures: [])
+        }, requestEject: { _ in XCTFail("Unexpected eject") })
+        let deadline = ContinuousClock.now + .seconds(3)
+        while monitor.panelSnapshot?.volumes.count != 2 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(monitor.panelSnapshot?.volumes.map(\.id), ["demo2", "demo0"])
+        XCTAssertNil(monitor.snapshot)
+        try await render(ReleaseDiskView(monitor: monitor, settings: settings, updater: updater),
+                         size: CGSize(width: 380, height: 540), to: snapshotURL("grid-scanning"))
+        XCTAssertTrue(monitor.isScanning)
+        slow.continuation.finish()
+        try await waitForScan(monitor)
+        XCTAssertEqual(monitor.panelSnapshot?.volumes, sample)
+    }
+
+    @MainActor
     func testFailedEjectRevealsOnlyTheSelectedTwinWhenRequested() async throws {
         guard captureSamples else { throw XCTSkip("UI snapshot capture is opt-in") }
         let suite = "ReleaseDiskTwins.\(UUID())"
@@ -165,7 +197,7 @@ final class UISnapshotTests: XCTestCase {
         let replacement = Self.twin(index: 2, command: "Replacement")
         for swap in [false, true] {
             let source = SampleDrives([first, second])
-            let monitor = DriveMonitor(scan: { _ in
+            let monitor = DriveMonitor(scan: { _, _ in
                 await source.snapshot()
             }, requestEject: { volume in
                 XCTAssertEqual(volume, second.volume)

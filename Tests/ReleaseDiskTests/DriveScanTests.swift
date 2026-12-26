@@ -3,6 +3,40 @@ import XCTest
 @testable import ReleaseDisk
 
 final class DriveScanTests: XCTestCase {
+    @MainActor
+    func testReadyDrivesReachTheEmptyPanelWhileTheMenuWaitsForTheWholeScan() async throws {
+        let fixtures = (1...3).map { Self.volume($0) }
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let source = DriveScan(describe: { mount in
+            fixtures.first { $0.mountPath == mount.path }
+        }, readBlockers: { volume in
+            if volume == fixtures[2] { for await _ in gate.stream {} }
+            return [Self.blocker(volume, pid: 55)]
+        })
+        let monitor = DriveMonitor(scan: { previous, progress in
+            await source.inspect(fixtures.map(Self.mount), retrying: previous, onVolume: progress)
+        })
+        let deadline = ContinuousClock.now + .seconds(2)
+        while monitor.panelSnapshot?.volumes.count != 2 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(monitor.panelSnapshot?.volumes.map(\.volume), Array(fixtures.prefix(2)))
+        XCTAssertTrue(monitor.isScanning)
+        XCTAssertNil(monitor.snapshot)
+        XCTAssertEqual(monitor.totalBlockerCount, 0)
+        XCTAssertNil(monitor.presentedError)
+        gate.continuation.finish()
+        let end = ContinuousClock.now + .seconds(2)
+        while monitor.isScanning && ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(monitor.isScanning)
+        XCTAssertEqual(monitor.snapshot?.volumes.map(\.volume), fixtures)
+        XCTAssertEqual(monitor.panelSnapshot?.volumes.map(\.volume), fixtures)
+        XCTAssertEqual(monitor.totalBlockerCount, 1)
+    }
+
     func testRetryRechecksDescriptionsAndOnlyReusesKnownUnchangedDrives() async throws {
         let stable = Self.volume(1)
         let switched = Self.volume(2)
