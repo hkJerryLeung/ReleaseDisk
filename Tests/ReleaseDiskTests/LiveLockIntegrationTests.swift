@@ -15,17 +15,21 @@ final class LiveLockIntegrationTests: XCTestCase {
     private func runTerminationTest(
         mode: ProcessTerminationMode
     ) throws {
-        let mountPath = "/Volumes/WWT01"
-        let projectPath = mountPath + "/04. App/12. ReleaseDisk"
-
-        guard FileManager.default.fileExists(atPath: projectPath) else {
-            throw XCTSkip("WWT01 測試磁碟目前未掛載")
+        guard let path = ProcessInfo.processInfo.environment["RELEASEDISK_TEST_VOLUME"] else {
+            throw XCTSkip("Set RELEASEDISK_TEST_VOLUME to a mounted test volume under /Volumes.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+        let root = try directory.resourceValues(forKeys: [.volumeURLKey]).volume
+        guard directory.deletingLastPathComponent().path == "/Volumes",
+              root?.resolvingSymlinksInPath().path == directory.path else {
+            XCTFail("RELEASEDISK_TEST_VOLUME must be the root of a mounted test volume.")
+            return
         }
 
         let child = Process()
         child.executableURL = URL(fileURLWithPath: "/bin/sleep")
         child.arguments = ["30"]
-        child.currentDirectoryURL = URL(fileURLWithPath: projectPath)
+        child.currentDirectoryURL = directory
         try child.run()
 
         defer {
@@ -38,10 +42,10 @@ final class LiveLockIntegrationTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.2)
 
         let volume = MountedVolume(
-            id: "integration-wwt01",
-            name: "WWT01",
-            mountPath: mountPath,
-            deviceIdentifier: "integration-wwt01",
+            id: "integration-fixture",
+            name: directory.lastPathComponent,
+            mountPath: directory.path,
+            deviceIdentifier: "integration-fixture",
             storageKind: .solidState,
             busProtocol: "USB",
             filesystem: "apfs",

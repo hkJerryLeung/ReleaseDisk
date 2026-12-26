@@ -71,6 +71,12 @@ cd ReleaseDisk
 ./scripts/verify.sh
 ```
 
+To exercise real working-directory locks, mount a disposable disk image and run the following command with its mount point. The tests start a separate sleep process for each case and target only that child. They leave the volume mounted.
+
+```bash
+RELEASEDISK_TEST_VOLUME="/Volumes/Test Drive" swift test --filter LiveLockIntegrationTests
+```
+
 To build the app without running the full verification suite:
 
 ```bash
