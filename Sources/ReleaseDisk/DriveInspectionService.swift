@@ -7,54 +7,10 @@ struct DriveInspectionService: Sendable {
     private let terminator = ProcessTerminator()
 
     func inspect(retrying previous: InspectionSnapshot? = nil) async throws -> InspectionSnapshot {
-        let mounts = try volumeScanner.mountedDisks()
-        var inspections = previous?.volumes.filter {
-            let volume = $0.volume
-            return mounts.contains {
-                $0.path == volume.mountPath && $0.devicePath == "/dev/\(volume.deviceIdentifier)"
-            }
-        } ?? []
-        var failures: [DriveScanFailure] = []
-        let inspected = Set(inspections.map(\.volume.mountPath))
-        var pending = mounts.filter { !inspected.contains($0.path) }.makeIterator()
-
-        // A slow disk must not hold up every other disk. Limit concurrent lsof processes.
-        await withTaskGroup(of: Result<VolumeInspection?, DriveScanFailure>.self) { group in
-            for _ in 0..<3 {
-                if let mount = pending.next() {
-                    group.addTask { inspectDisk(mount) }
-                }
-            }
-            for await result in group {
-                switch result {
-                case .success(let inspection):
-                    if let inspection { inspections.append(inspection) }
-                case .failure(let failure):
-                    failures.append(failure)
-                }
-                if let mount = pending.next() {
-                    group.addTask { inspectDisk(mount) }
-                }
-            }
-        }
-
-        return InspectionSnapshot(
-            volumes: inspections.sorted {
-                $0.volume.name.localizedCaseInsensitiveCompare($1.volume.name) == .orderedAscending
-            },
-            scannedAt: Date(),
-            scanFailures: failures.sorted { $0.mount.path < $1.mount.path }
-        )
-    }
-
-    private func inspectDisk(_ mount: MountedDisk) -> Result<VolumeInspection?, DriveScanFailure> {
-        do {
-            guard let volume = try volumeScanner.inspect(mount) else { return .success(nil) }
-            let blockers = try lockScanner.scan(volumes: [volume])
-            return .success(VolumeInspection(volume: volume, blockers: blockers))
-        } catch {
-            return .failure(DriveScanFailure(mount: mount, cause: MonitorError(error)))
-        }
+        try await DriveScan(
+            describe: { try volumeScanner.inspect($0) },
+            readBlockers: { try lockScanner.scan(volumes: [$0]) }
+        ).inspect(volumeScanner.mountedDisks(), retrying: previous)
     }
 
     func eject(_ volume: MountedVolume) throws {
