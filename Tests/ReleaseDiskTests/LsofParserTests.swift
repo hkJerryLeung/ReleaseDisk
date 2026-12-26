@@ -141,4 +141,29 @@ final class LsofParserTests: XCTestCase {
         XCTAssertFalse(editor.isWriting)
         XCTAssertEqual(editor.volumeIDs, [workVolume.id])
     }
+
+    func testNonconsecutivePIDGroupsMergeAcrossCanonicalAndNestedMountNames() throws {
+        let media = MountedVolume(id: "cafe", name: "Café", mountPath: "/Volumes/Café",
+                                  deviceIdentifier: "disk8", storageKind: .solidState, busProtocol: "USB",
+                                  filesystem: "apfs", totalSize: nil)
+        let child = MountedVolume(id: "sub", name: "字幕", mountPath: "/Volumes/Café/字幕",
+                                  deviceIdentifier: "disk7", storageKind: .unknown, busProtocol: nil,
+                                  filesystem: nil, totalSize: nil)
+        let nested = "/Volumes/Cafe\u{301}/字幕/檔案"
+        let output = Data((
+            "p31\0cEditor\0u501\0\nf3\0ar\0n\(nested)\0\n" +
+            "p32\0cOther\0u502\0\nf9\0arw\0n/Volumes/Work SSD/movie\0\n" +
+            "p31\0f4\0au\0n/Volumes/Work SSD/clip\0\n" +
+            "p31\0f3\0ar\0n\(nested)\0\n"
+        ).utf8)
+        let list = LsofParser().parse(output, volumes: [workVolume, media, child])
+        XCTAssertEqual(list.map(\.pid), [31, 32])
+        let editor = try XCTUnwrap(list.first)
+        XCTAssertEqual(editor.command, "Editor")
+        XCTAssertEqual(editor.userID, 501)
+        XCTAssertEqual(editor.volumeIDs, [media.id, child.id, workVolume.id])
+        XCTAssertEqual(editor.files.count, 2)
+        XCTAssertEqual(editor.displayFile?.accessMode, .readWrite)
+        XCTAssertEqual(list.last?.files.first?.accessMode, .unknown)
+    }
 }

@@ -44,13 +44,13 @@ enum BlockingAccessMode: String, Hashable, Sendable {
     case readWrite
     case unknown
 
-    init(lsofValue: String) {
-        switch lsofValue {
-        case "r":
+    init(lsofByte: UInt8) {
+        switch lsofByte {
+        case UInt8(ascii: "r"):
             self = .read
-        case "w":
+        case UInt8(ascii: "w"):
             self = .write
-        case "u":
+        case UInt8(ascii: "u"):
             self = .readWrite
         default:
             self = .unknown

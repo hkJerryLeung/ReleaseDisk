@@ -1,12 +1,18 @@
 import Foundation
 
 struct LsofParser: Sendable {
-    private struct Builder {
-        var pid: Int32
+    // Each PID has one accumulator within a single parse. Keep a reference
+    // while reading its files so each field need not look up the PID again.
+    private final class Builder {
+        let pid: Int32
         var command = ""
         var userID: UInt32 = 0
         var files = Set<BlockingFile>()
         var volumeIDs = Set<String>()
+
+        init(pid: Int32) {
+            self.pid = pid
+        }
     }
 
     func parse(_ output: Data, volumes: [MountedVolume], expectedPID: Int32? = nil) -> [BlockingProcess] {
@@ -14,8 +20,9 @@ struct LsofParser: Sendable {
             return []
         }
 
+        let roots = volumes.map { (id: $0.id, path: $0.mountPath, prefix: $0.mountPath + "/") }
         var builders: [Int32: Builder] = [:]
-        var currentPID: Int32?
+        var current: Builder?
         var currentDescriptor = ""
         var currentAccessMode = BlockingAccessMode.unknown
 
@@ -38,57 +45,62 @@ struct LsofParser: Sendable {
                 // A focused preflight must account for every handle. A partial
                 // or unrelated record could otherwise hide a new writer.
                 if expectedPID != nil && end == bytes.count { return false }
-                let value = String(decoding: bytes[(key + 1)..<end], as: UTF8.self)
+                let field = bytes[(key + 1)..<end]
 
                 switch bytes[key] {
                 case UInt8(ascii: "p"):
-                    guard let pid = Int32(value) else {
+                    guard let pid = Int32(String(decoding: field, as: UTF8.self)) else {
                         if expectedPID != nil { return false }
-                        currentPID = nil
+                        current = nil
                         continue
                     }
                     if let expectedPID, pid != expectedPID || pendingName { return false }
-                    currentPID = pid
-                    if builders[pid] == nil {
-                        builders[pid] = Builder(pid: pid)
+                    if let existing = builders[pid] {
+                        current = existing
+                    } else {
+                        let builder = Builder(pid: pid)
+                        builders[pid] = builder
+                        current = builder
                     }
                     currentDescriptor = ""
                     currentAccessMode = .unknown
 
                 case UInt8(ascii: "c"):
-                    guard let pid = currentPID else { continue }
-                    builders[pid]?.command = value
+                    current?.command = String(decoding: field, as: UTF8.self)
 
                 case UInt8(ascii: "u"):
-                    guard let pid = currentPID, let userID = UInt32(value) else { continue }
-                    builders[pid]?.userID = userID
+                    if let userID = UInt32(String(decoding: field, as: UTF8.self)) {
+                        current?.userID = userID
+                    }
 
                 case UInt8(ascii: "f"):
                     if expectedPID != nil {
-                        guard currentPID != nil, !pendingName, !value.isEmpty else { return false }
+                        guard current != nil, !pendingName, !field.isEmpty else { return false }
                         pendingName = true
                     }
-                    currentDescriptor = value
+                    currentDescriptor = String(decoding: field, as: UTF8.self)
                     currentAccessMode = .unknown
 
                 case UInt8(ascii: "a"):
                     if expectedPID != nil && !pendingName { return false }
-                    currentAccessMode = BlockingAccessMode(lsofValue: value)
+                    currentAccessMode = field.count == 1 ? BlockingAccessMode(lsofByte: bytes[key + 1]) : .unknown
 
                 case UInt8(ascii: "n"):
                     if expectedPID != nil && !pendingName { return false }
-                    guard let pid = currentPID else { continue }
-
-                    for volume in volumes where Self.path(value, isInside: volume.mountPath) {
+                    guard let current else { continue }
+                    let value = String(decoding: field, as: UTF8.self)
+                    for root in roots where value == root.path || value.hasPrefix(root.prefix) {
                         pendingName = false
-                        builders[pid]?.files.insert(
+                        current.files.insert(
                             BlockingFile(
                                 path: value,
                                 descriptor: currentDescriptor,
                                 accessMode: currentAccessMode
                             )
                         )
-                        builders[pid]?.volumeIDs.insert(volume.id)
+                        if roots.count > 1 || current.volumeIDs.isEmpty {
+                            current.volumeIDs.insert(root.id)
+                        }
                     }
                     if pendingName { return false }
 
@@ -123,9 +135,5 @@ struct LsofParser: Sendable {
             let order = $0.command.localizedCaseInsensitiveCompare($1.command)
             return order == .orderedSame ? $0.pid < $1.pid : order == .orderedAscending
         }
-    }
-
-    private static func path(_ candidate: String, isInside mountPath: String) -> Bool {
-        candidate == mountPath || candidate.hasPrefix(mountPath + "/")
     }
 }
